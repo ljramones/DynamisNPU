@@ -1,8 +1,115 @@
 # DynamisNPU
 
-DynamisNPU is a Java 25 runtime for executing compatible models through public neural acceleration APIs. It starts with Apple Core AI on Apple silicon, and calls Core AI through the Foreign Function and Memory API, a small versioned C ABI and a Swift bridge.
+DynamisNPU lets Java applications run a compatible model through a public neural processing unit (NPU) framework, and find out what happened. An application supplies a prepared model artifact, input tensors and an execution policy. It receives output tensors and an account of the execution, including any limits on what the runtime could observe.
 
-**Status: N0 feasibility.** On the CPU control arm, a Java call matches an independent native Swift caller bitwise. The Neural Engine arm and placement evidence are pending. See [docs/n0/N0-STATUS.md](docs/n0/N0-STATUS.md).
+The first backend is Apple Core AI on Apple silicon. It is reached through the JDK 25 Foreign Function and Memory (FFM) API, a small versioned C ABI and a Swift bridge.
+
+**The prepared model function is the unit of execution.** DynamisGPU exposes GPU resources and dispatch. DynamisNPU instead asks a platform framework to specialize and execute a model function, and the framework may divide that work among processors. This difference shapes the API, the ownership boundaries and the claims the library can support.
+
+## Status
+
+- **Concept:** revision 0.1, proposed for architectural review ([concept](docs/concept/DynamisNPU-Concept.md)). Detailed APIs, packaging, phases and release thresholds belong to the architecture document and roadmap that follow.
+- **N0 feasibility, CPU control arm:** passes. A Java call loads, specializes, inspects, runs and closes a small Core AI model. Its outputs are bitwise identical to an independent native Swift caller.
+- **N0, Neural Engine arm:** not yet run.
+- **Placement evidence:** unresolved. The public Core AI API reports requested placement only.
+
+Details: [docs/n0/N0-STATUS.md](docs/n0/N0-STATUS.md).
+
+## Why
+
+The immediate opportunity is to use the Apple Neural Engine (ANE) alongside existing Metal workloads. Two examples:
+
+- A Java application runs a passage reranker while ExpressoInference (EI) generates text on the GPU.
+- NNJava compares a trained model with an exported inference artifact on the same Mac.
+
+Both need the same model loading, tensor handling and execution evidence. Neither should have to manage Swift objects or native pointers.
+
+The December 2026 ANE-1 study ran two LiteRT paths, with distinct Gemma 4 E2B artifacts, on an M4 Max: 16,000 input IDs and 128 generated IDs per request.
+
+- **Core AI started sooner.** It delivered the first visible text about a second earlier: 3.749 s against 4.806 s.
+- **Metal finished sooner.** It completed the fixed workload about half a second earlier: 6.043 s against 6.567 s.
+- **Energy is still a research question.** A post hoc reconstruction estimated 13.22× more above-idle rail energy for Metal than for Core AI. The frozen analysis qualified no energy readings, and both paths produced truncated answers.
+
+No ANE-1 figure is a DynamisNPU performance claim or release target. See section 2 of the [concept](docs/concept/DynamisNPU-Concept.md) for the caveats.
+
+## Scope
+
+A JDK 25 caller should be able to:
+
+1. **Discover** which backend, hardware targets and execution features the host offers.
+2. **Inspect** an artifact's functions, tensor signatures, supported shapes and state requirements before committing substantial resources.
+3. **Prepare** a model for an explicit execution preference, keeping preparation distinct from execution, and reuse compatible prepared assets.
+4. **Execute:** supply validated inputs, invoke a function, retrieve outputs and release resources predictably.
+5. **Isolate** mutable state between sessions, and report what can be reset, exported or shared.
+6. **Account for the run:** obtain an execution receipt that separates caller intent, framework decisions, measured activity and unknowns.
+
+The library does not cover:
+
+- **Consumer responsibilities:** tokenization, chat rendering, sampling, retrieval, training and request scheduling.
+- **Things version 1 will not promise:** arbitrary ANE kernel programming, automatic model conversion, transparent GPU substitution or cross-device numerical identity.
+
+## Place in the Dynamis ecosystem
+
+| Project | Owns |
+|---|---|
+| **DynamisNPU** | Model execution from Java, platform bindings, artifact compatibility, specialization, tensor bindings, session state, completion and execution evidence |
+| **DynamisGPU** | GPU devices and resources, buffers, command recording, submission, synchronization and GPU diagnostics |
+| **DynamisMLKernels** | Reusable mathematical operations, kernel implementations, supported layouts, numerical contracts and reference tests |
+| **ExpressoInference** | Inference semantics, tokenizer integration, prefill, decode, KV policy, sampling, streaming and replay |
+| **NNJava** | Model definition, training, autodiff, checkpoints, export semantics and reference outputs |
+
+```mermaid
+flowchart TD
+    App[Standalone Java application] --> NPU[DynamisNPU]
+    EI[ExpressoInference] -. optional .-> NPU
+    NN[NNJava] -. optional .-> NPU
+    EI --> MLK[DynamisMLKernels]
+    NN --> MLK
+    MLK --> GPU[DynamisGPU]
+    EI --> GPU
+    NPU --> FFM[JDK 25 FFM and native bridge]
+    FFM --> Apple[Apple Core AI]
+    Apple --> Devices[Framework-selected compute units]
+```
+
+DynamisNPU builds and runs without the other four projects. Consumer-side adapters translate tensor descriptions at the boundary. A future GPU interoperability module may depend on both DynamisNPU and DynamisGPU, but it stays outside both cores.
+
+Some ownership questions are easy to get wrong:
+
+- **Work Core AI schedules on the GPU.** Core AI controls its own execution, and DynamisNPU reports whatever evidence is available. DynamisGPU owns only commands submitted through its own APIs.
+- **KV cache.** EI owns the meaning of positions and committed tokens. DynamisNPU owns only the lifetime of opaque state that its backend creates.
+- **Energy-saving routes.** The application or EI chooses among qualified alternatives. DynamisNPU supplies capability and execution evidence, and benchmark tools own power sampling.
+- **Incompatible models.** DynamisNPU rejects them. It never substitutes another model.
+
+## Execution evidence
+
+A preferred Neural Engine can still let operations run elsewhere, so each claim carries its level of evidence, in a separate field:
+
+| Evidence | Establishes | Does not establish alone |
+|---|---|---|
+| Available | The host exposes a compute-unit kind | That a particular model can use it |
+| Requested | The caller selected a policy | That the framework honored it |
+| Planned | The backend reports an intended assignment | That this invocation ran there |
+| Observed | A trace, event or counter gives evidence within a stated scope | Exclusive placement beyond that scope |
+| Unknown | Required evidence was unavailable | Success or failure of placement |
+
+The design also requires fail-before-submit behaviour. If a caller forbids a compute unit and the backend cannot enforce that, the request must be rejected before submission. For example, a caller may forbid the GPU because EI is occupying it. A later diagnostic cannot undo interference with an existing workload.
+
+**Current implementation.**
+- `PlacementRecord` reports availability, the requested policy and units, and whether the specialization came from Core AI's cache.
+- Planned placement is always `unknown`, and observed execution is always `not observed`, because public Core AI exposes neither.
+- The only restriction Core AI's public options can enforce is CPU-only. Rejecting other restrictions before submission is not implemented yet.
+
+## Design principles
+
+- **JDK 25 and FFM.** A Swift bridge exposes a versioned C ABI. Swift objects, framework objects and platform errors stay behind it. Ordinary inference needs no administrator privileges.
+- **Apple Core AI first.** Portability to other NPU vendors is preserved, but deferred until a second backend can test the abstraction.
+- **Independent operation.** There is no mandatory dependency on DynamisGPU, DynamisMLKernels, ExpressoInference or NNJava.
+- **Explicit placement reporting.** Requested, planned and observed execution are never conflated.
+- **Explicit memory claims.** Begin with explicit copies. Claim zero-copy only for a boundary actually demonstrated, and report copies, reformats and opaque internal movement separately.
+- **Separate numerical comparisons.** Java against native Swift isolates bridge correctness. An exported model against its original reference measures conversion and execution drift. EI's exact paths, frozen captures and contract v2 are unchanged.
+- **Energy efficiency is a first-class research objective.** It is reported separately from latency and answer quality, and published only under a prospectively frozen, rehearsed protocol.
+- **GPU/NPU interoperability goes through separately qualified integration mechanisms,** not through either runtime's core.
 
 ## Requirements
 
@@ -15,13 +122,13 @@ DynamisNPU is a Java 25 runtime for executing compatible models through public n
 mvn verify
 ```
 
-The `native-macos` profile activates on Apple silicon. In `generate-resources` it builds three things:
+On Apple silicon the `native-macos` profile builds three native artifacts:
 
-- `libdynamis_npu.dylib`, packaged in the jar under `native/macos-aarch64/`
-- `npu-native-check`, the independent Swift comparator
-- `abi_check`, a C program that drives the library through the header alone
+- `libdynamis_npu.dylib`, packaged in the jar under `native/macos-aarch64/`.
+- `npu-native-check`, the independent Swift comparator and asset inventory.
+- `abi_check`, a C program that drives the library through the header alone.
 
-The test phase runs `abi_check` and the JUnit suite. Default tests use the CPU-only policy. The Neural Engine test runs only with `-Ddynamisnpu.neural-engine=true`.
+The test phase runs `abi_check` and the JUnit suite. Default tests use the CPU-only policy. The Neural Engine test runs only with `-Ddynamisnpu.neural-engine=true`, which is reserved for the host's accelerator benchmark procedure.
 
 Applications on the class path need `--enable-native-access=ALL-UNNAMED`. The `dynamisnpu.native.library` system property overrides where the bridge library is found.
 
@@ -36,24 +143,20 @@ try (NpuModel model = NpuRuntime.load(Path.of("model.aimodel"), ComputePolicy.CP
 }
 ```
 
-A `ComputePolicy` is a request. `PlacementRecord` reports availability, the request and the specialization source separately from planned and observed placement, which Core AI does not expose publicly.
-
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `native/include/dynamis_npu.h` | The C ABI (version 1) |
 | `native/Sources/DynamisNPUBridge` | Swift implementation of the ABI over Core AI |
-| `native/Sources/NativeCheck` | `npu-native-check`: asset inventory, and the native comparator |
-| `native/tests/abi_check.c` | Header-level ABI and lifecycle check |
+| `native/Sources/NativeCheck` | `npu-native-check`: asset inventory and native comparator |
+| `native/tests/abi_check.c` | ABI and lifecycle check at the header level |
 | `src/main/java/org/dynamisengine/npu` | Java runtime |
 | `src/main/java/org/dynamisengine/npu/probe` | `N0Probe`: writes an evidence receipt for one policy arm |
 | `fixtures/` | The `tiny-mlp-v1` Core AI fixture and its generator |
-| `evidence/n0/` | Step 1 inventory and the CPU control arm receipt |
-
-## Scope
-
-DynamisNPU is independent of DynamisGPU and BurrToken. It reuses their bridge conventions, not their code. Applications keep their own model policy, sampling, KV ownership and replay. This runtime never substitutes one model for another. Shared buffers and other NPU vendors come later: shared buffers once tensor compatibility and device synchronization have been demonstrated, and other vendors once a second backend can test the abstraction.
+| `evidence/n0/` | Step 1 inventory and the receipt from the CPU control arm |
+| `docs/concept/` | Project concept |
+| `docs/n0/` | N0 feasibility status |
 
 ## License
 
