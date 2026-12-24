@@ -21,7 +21,8 @@ The code on `main` was built under an earlier N0 feasibility brief, which asked 
 - **CPU control:** passes. A Java call loads, specializes, inspects, runs and closes a small Core AI model. Its outputs are bitwise identical to an independent native Swift caller.
 - **Neural Engine preference:** not yet run.
 - **Placement evidence:** unresolved. The public Core AI API reports requested placement only, and the only restriction it can enforce is CPU-only.
-- **Still open for the roadmap's N0 exit:** the prior-art review (N0.1), the Neural Engine run (N0.4) and a placement evidence plan, including whether Core AI profiling traces can be attributed to a single invocation.
+- **Prior-art review (N0.1):** draft for review ([docs/n0/N0.1-Prior-Art-Review.md](docs/n0/N0.1-Prior-Art-Review.md)). Core AI is a public route that LiteRT and ExecuTorch also build on, with the same Swift and C bridge shape. It cannot exclude the GPU, and it reports placement only through Instruments traces.
+- **Still open for the roadmap's N0 exit:** the Neural Engine run (N0.4) and a placement evidence plan, including whether a recorded Core AI trace can attribute Neural Engine activity to a single invocation.
 
 Details: [docs/n0/N0-STATUS.md](docs/n0/N0-STATUS.md).
 
@@ -191,7 +192,7 @@ try (NpuModel model = NpuRuntime.load(Path.of("model.aimodel"), ComputePolicy.CP
 | `docs/concept/` | Project concept |
 | `docs/architecture/` | Architecture |
 | `docs/roadmap/` | Phased roadmap |
-| `docs/n0/` | N0 feasibility status |
+| `docs/n0/` | N0 feasibility status and the N0.1 prior-art review |
 
 ## License
 

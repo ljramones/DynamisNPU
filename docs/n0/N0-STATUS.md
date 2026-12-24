@@ -8,7 +8,7 @@ Host: Mac16,5, Apple M4 Max, 128 GB, macOS 27.0.1 (26A434), Xcode SDK 27.2 (26B1
 
 | Step | State | Evidence |
 |---|---|---|
-| 1. Verify the public route | Done | [inventory](../../evidence/n0/2026-12-24-inventory.json) |
+| 1. Verify the public route | Done. The roadmap's N0.1 prior-art review is a draft for review | [inventory](../../evidence/n0/2026-12-24-inventory.json), [prior-art review](N0.1-Prior-Art-Review.md) |
 | 2. Prove one Java call | Done for the CPU control arm | [receipt](../../evidence/n0/2026-12-24-cpu-control/receipt.json), `TinyMlpCpuTest` |
 | 3. Make placement testable | Record and CPU arm done. Neural Engine arm pending authorization | `PlacementRecord`, `NeuralEngineTest` (disabled by default) |
 | 4. Demonstrate safe failure | Done on CPU | `SafeFailureTest`, `LifecycleTest`, `native/tests/abi_check.c` |
