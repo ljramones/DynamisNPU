@@ -6,14 +6,46 @@ The first backend is Apple Core AI on Apple silicon. It is reached through the J
 
 **The prepared model function is the unit of execution.** DynamisGPU exposes GPU resources and dispatch. DynamisNPU instead asks a platform framework to specialize and execute a model function, and the framework may divide that work among processors. This difference shapes the API, the ownership boundaries and the claims the library can support.
 
+## Documents
+
+| Document | Revision | Covers |
+|---|---|---|
+| [Concept](docs/concept/DynamisNPU-Concept.md) | 0.1 | Purpose, scope, ownership boundaries and execution evidence. The architecture and roadmap cite it as their approved baseline. |
+| [Architecture](docs/architecture/DynamisNPU-Architecture.md) | 0.1, proposed for review | Components, lifecycle, ABI and error contract, tensor and memory rules, execution policy, receipt schema and consumer integration |
+| [Roadmap](docs/roadmap/DynamisNPU-Roadmap.md) | 0.1, proposed for review | Phases N0 to N8, their prerequisites, exit gates and release outcomes |
+
 ## Status
 
-- **Concept:** revision 0.1, proposed for architectural review ([concept](docs/concept/DynamisNPU-Concept.md)). Detailed APIs, packaging, phases and release thresholds belong to the architecture document and roadmap that follow.
-- **N0 feasibility, CPU control arm:** passes. A Java call loads, specializes, inspects, runs and closes a small Core AI model. Its outputs are bitwise identical to an independent native Swift caller.
-- **N0, Neural Engine arm:** not yet run.
-- **Placement evidence:** unresolved. The public Core AI API reports requested placement only.
+The code on `main` was built under an earlier N0 feasibility brief, which asked for one Java call as well as the native route. In the roadmap's terms it covers N0's native reference plus an exploratory slice of N1 to N3. It does not count as passing any of N1 to N3.
+
+- **CPU control:** passes. A Java call loads, specializes, inspects, runs and closes a small Core AI model. Its outputs are bitwise identical to an independent native Swift caller.
+- **Neural Engine preference:** not yet run.
+- **Placement evidence:** unresolved. The public Core AI API reports requested placement only, and the only restriction it can enforce is CPU-only.
+- **Still open for the roadmap's N0 exit:** the prior-art review (N0.1), the Neural Engine run (N0.4) and a placement evidence plan, including whether Core AI profiling traces can be attributed to a single invocation.
 
 Details: [docs/n0/N0-STATUS.md](docs/n0/N0-STATUS.md).
+
+## Roadmap
+
+The core path builds and qualifies one stateless function call end to end:
+
+| Phase | Deliverable |
+|---|---|
+| N0 | Feasibility, prior art, native fixture and qualification plan |
+| N1 | JDK 25 bridge, discovery and ABI lifecycle |
+| N2 | Tensor contract and explicit-copy reference |
+| N3 | End-to-end stateless Java inference: a bridge preview |
+| N4a | Placement evidence, fallback and receipts: required before any Neural Engine claim |
+| N8 | Packaging, independent verification and release, repeated for each distribution |
+
+These extensions are optional and gated separately:
+
+- **N4b:** performance and energy measurement. Required for any efficiency claim.
+- **N5a and N5b:** stateful sessions and asynchronous completion.
+- **N6a and N6b:** concurrent GPU and NPU workloads, and GPU buffer interoperability.
+- **N7a to N7c:** NNJava export fidelity, EI auxiliary inference, and hybrid prefill and decode research.
+
+None of these phases becomes a prerequisite for EI or NNJava work. Each gate ends as Pass, Partial, Blocked or Stop.
 
 ## Why
 
@@ -106,6 +138,7 @@ The design also requires fail-before-submit behaviour. If a caller forbids a com
 - **Apple Core AI first.** Portability to other NPU vendors is preserved, but deferred until a second backend can test the abstraction.
 - **Independent operation.** There is no mandatory dependency on DynamisGPU, DynamisMLKernels, ExpressoInference or NNJava.
 - **Explicit placement reporting.** Requested, planned and observed execution are never conflated.
+- **Synchronous reference first.** Explicit copies, synchronous Java calls and one invocation per session form the reference against which asynchronous execution, state reuse and shared memory are later tested.
 - **Explicit memory claims.** Begin with explicit copies. Claim zero-copy only for a boundary actually demonstrated, and report copies, reformats and opaque internal movement separately.
 - **Separate numerical comparisons.** Java against native Swift isolates bridge correctness. An exported model against its original reference measures conversion and execution drift. EI's exact paths, frozen captures and contract v2 are unchanged.
 - **Energy efficiency is a first-class research objective.** It is reported separately from latency and answer quality, and published only under a prospectively frozen, rehearsed protocol.
@@ -156,6 +189,8 @@ try (NpuModel model = NpuRuntime.load(Path.of("model.aimodel"), ComputePolicy.CP
 | `fixtures/` | The `tiny-mlp-v1` Core AI fixture and its generator |
 | `evidence/n0/` | Step 1 inventory and the receipt from the CPU control arm |
 | `docs/concept/` | Project concept |
+| `docs/architecture/` | Architecture |
+| `docs/roadmap/` | Phased roadmap |
 | `docs/n0/` | N0 feasibility status |
 
 ## License
