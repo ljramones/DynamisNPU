@@ -1,0 +1,8 @@
+{
+  "creationDate" : "20261224T174659Z",
+  "author" : "DynamisNPU",
+  "producer" : "coreai-core 1.0.0",
+  "license" : "Apache-2.0",
+  "assetVersion" : "2.0",
+  "description" : "tiny-mlp-v1: seeded two-layer MLP fixture for the DynamisNPU N0 bridge proof"
+}

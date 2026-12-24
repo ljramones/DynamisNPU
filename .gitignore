@@ -1,0 +1,9 @@
+target/
+native/.build/
+native/.swiftpm/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+*.iml

@@ -1,0 +1,76 @@
+{
+  "fixture" : "tiny-mlp-v1",
+  "function" : "main",
+  "inputs" : [
+    {
+      "bytes_in" : 4096,
+      "name" : "x",
+      "shape" : [
+        1,
+        16,
+        64
+      ],
+      "strides_elements" : [
+        1024,
+        64,
+        1
+      ]
+    }
+  ],
+  "outputs" : [
+    {
+      "bytes_out" : 2048,
+      "name" : "y",
+      "scalar_type" : "float32",
+      "shape" : [
+        1,
+        16,
+        32
+      ],
+      "strides_elements" : [
+        512,
+        32,
+        1
+      ]
+    },
+    {
+      "bytes_out" : 64,
+      "name" : "top",
+      "scalar_type" : "int32",
+      "shape" : [
+        1,
+        16,
+        1
+      ],
+      "strides_elements" : [
+        16,
+        1,
+        1
+      ]
+    }
+  ],
+  "policy" : "cpu-only",
+  "requested_allowed_kinds" : [
+    "cpu"
+  ],
+  "requested_preferred_kind" : null,
+  "runtime" : {
+    "available_compute_unit_kinds" : [
+      "cpu",
+      "gpu",
+      "neuralEngine"
+    ],
+    "cpu_only_allowed_kinds" : [
+      "cpu"
+    ],
+    "default_allowed_kinds" : [
+      "cpu",
+      "gpu",
+      "neuralEngine"
+    ],
+    "default_preferred_kind" : null,
+    "device_architecture_name" : "h16c",
+    "os_version" : "27.0.1",
+    "os_version_string" : "Version 27.0.1 (Build 26A434)"
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "kind": "dynamisnpu-n0-arm",
+  "recorded_at": "2026-12-24T18:00:26.238103Z",
+  "fixture": "tiny-mlp-v1",
+  "policy": "cpu-only",
+  "environment": {
+    "runtime": {"abi":1,"available_compute_unit_kinds":["cpu","gpu","neuralEngine"],"device_architecture_name":"h16c","os_version":"27.0.1","os_version_string":"Version 27.0.1 (Build 26A434)"},
+    "bridge_abi": 1,
+    "java_version": "25.0.4",
+    "java_vendor": "Eclipse Adoptium",
+    "java_vm": "OpenJDK 64-Bit Server VM 25.0.4+7-LTS",
+    "os_arch": "aarch64",
+    "sdk_version": "27.2",
+    "sdk_build": "26B118",
+    "swift_version": "swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0",
+    "hardware_model": "Mac16,5",
+    "cpu_brand": "Apple M4 Max"
+  },
+  "digests": {
+    "bridge_library": "fc37b73da8d191ee0595d05eb938e31857b48d3c92996bdfce0fd4cc3d685b1d",
+    "native_check": "368e7398fed898dbf8baecfbdf6a9a246a0a799eea712de1ee022513f65ce453",
+    "asset_files": {
+      "main.hash": "ebdfa43d90001170114cab06fb038a0e1da1381061d8d82949901684d6f9f802",
+      "main.mlirb": "8fdb33ffae997322c650b2c64dcb7020413f778a3919e08a26c6d09392adbf1f",
+      "metadata.json": "66a89102a332ec4875d4f131178ccf051269c17ae33641c1c91b03251674f35d"
+    },
+    "asset_matches_fixture_manifest": true
+  },
+  "placement": {"available_compute_units":["cpu","gpu","neuralEngine"],"requested_policy":"cpu-only","requested_allowed_units":["cpu"],"requested_preferred_unit":"none","specialization_source":"cache","planned_placement":"unknown","observed_execution":"not observed","unknowns":["planned placement: Core AI 27.2 exposes no public API that reports planned per-operation placement","observed execution: the public Core AI API reports no per-run placement; attribution needs external evidence such as ANE power-rail activity sampled outside the application privilege boundary"]},
+  "model_report": {"expect_frequent_reshapes":false,"functions":["main"],"planned_placement":null,"planned_placement_note":"Core AI 27.2 exposes no public API that reports planned per-operation placement","requested_allowed_kinds":["cpu"],"requested_policy":"cpu-only","requested_preferred_kind":null,"runtime":{"abi":1,"available_compute_unit_kinds":["cpu","gpu","neuralEngine"],"device_architecture_name":"h16c","os_version":"27.0.1","os_version_string":"Version 27.0.1 (Build 26A434)"},"specialization_source":"cache"},
+  "session_report": {"completed_runs":1,"failed_runs":0,"function":"main","inputs":{"x":{"bytes":4096,"copies":1,"native_layout_row_major":true,"native_strides_elements":[1024,64,1],"shape":[1,16,64]}},"outputs":{"top":{"bytes":64,"copies":1,"native_layout_row_major":true,"native_strides_elements":[16,1,1],"shape":[1,16,1]},"y":{"bytes":2048,"copies":1,"native_layout_row_major":true,"native_strides_elements":[512,32,1],"shape":[1,16,32]}},"ownership":{"inputs":"copied from caller memory into bridge-owned NDArrays by dnpu_session_set_input","outputs":"Core AI NDArrays owned by the session until the next completed run or release; dnpu_session_read_output copies into caller memory"}},
+  "java_copies": {
+    "per_input": "2: Java heap to native scratch (Java), native scratch to Core AI NDArray (bridge)",
+    "per_output": "2: Core AI NDArray to native scratch (bridge), native scratch to Java heap (Java)"
+  },
+  "native_report": {
+  "fixture" : "tiny-mlp-v1",
+  "function" : "main",
+  "inputs" : [
+    {
+      "bytes_in" : 4096,
+      "name" : "x",
+      "shape" : [
+        1,
+        16,
+        64
+      ],
+      "strides_elements" : [
+        1024,
+        64,
+        1
+      ]
+    }
+  ],
+  "outputs" : [
+    {
+      "bytes_out" : 2048,
+      "name" : "y",
+      "scalar_type" : "float32",
+      "shape" : [
+        1,
+        16,
+        32
+      ],
+      "strides_elements" : [
+        512,
+        32,
+        1
+      ]
+    },
+    {
+      "bytes_out" : 64,
+      "name" : "top",
+      "scalar_type" : "int32",
+      "shape" : [
+        1,
+        16,
+        1
+      ],
+      "strides_elements" : [
+        16,
+        1,
+        1
+      ]
+    }
+  ],
+  "policy" : "cpu-only",
+  "requested_allowed_kinds" : [
+    "cpu"
+  ],
+  "requested_preferred_kind" : null,
+  "runtime" : {
+    "available_compute_unit_kinds" : [
+      "cpu",
+      "gpu",
+      "neuralEngine"
+    ],
+    "cpu_only_allowed_kinds" : [
+      "cpu"
+    ],
+    "default_allowed_kinds" : [
+      "cpu",
+      "gpu",
+      "neuralEngine"
+    ],
+    "default_preferred_kind" : null,
+    "device_architecture_name" : "h16c",
+    "os_version" : "27.0.1",
+    "os_version_string" : "Version 27.0.1 (Build 26A434)"
+  }
+},
+  "agreement": {
+    "declared_tolerance": "bitwise identical between the Java route and the native Swift caller under the same policy; the float64 reference is a sanity check only",
+    "outputs": [
+      {
+        "output": "y",
+        "dtype": "float32",
+        "bitwise_identical": true,
+        "java_sha256": "19c6d3c0b4ef72a77bbf727038f33eeb24df6625f5d1acbc796fdb1f43354aba",
+        "native_sha256": "19c6d3c0b4ef72a77bbf727038f33eeb24df6625f5d1acbc796fdb1f43354aba",
+        "max_abs_java_vs_native": 0.0,
+        "max_abs_java_vs_float64_reference": 4.837838021298779E-7
+      },
+      {
+        "output": "top",
+        "dtype": "int32",
+        "bitwise_identical": true,
+        "java_sha256": "dd9d95d6c2c4bb9a7491da20ad179e83deb9ac72494e4d9540654e16081dc56a",
+        "native_sha256": "dd9d95d6c2c4bb9a7491da20ad179e83deb9ac72494e4d9540654e16081dc56a",
+        "equal_to_reference": true
+      }
+    ]
+  },
+  "decision": {
+    "bridge_agreement": true,
+    "reproducible_loading": true,
+    "ownership_recorded": true,
+    "safe_cleanup": true,
+    "placement_evidence": "requested only; observed execution not available in process",
+    "classification": "bridge feasibility: CPU control arm passes"
+  },
+  "native_log_tail": "{\n  \"fixture\" : \"tiny-mlp-v1\",\n  \"function\" : \"main\",\n  \"inputs\" : [\n    {\n      \"bytes_in\" : 4096,\n      \"name\" : \"x\",\n      \"shape\" : [\n        1,\n        16,\n        64\n      ],\n      \"strides_elements\" : [\n        1024,\n        64,\n        1\n      ]\n    }\n  ],\n  \"outputs\" : [\n    {\n      \"bytes_out\" : 2048,\n      \"name\" : \"y\",\n      \"scalar_type\" : \"float32\",\n      \"shape\" : [\n        1,\n        16,\n        32\n      ],\n      \"strides_elements\" : [\n        512,\n        32,\n        1\n      ]\n    },\n    {\n      \"bytes_out\" : 64,\n      \"name\" : \"top\",\n      \"scalar_type\" : \"int32\",\n      \"shape\" : [\n        1,\n        16,\n        1\n      ],\n      \"strides_elements\" : [\n        16,\n        1,\n        1\n      ]\n    }\n  ],\n  \"policy\" : \"cpu-only\",\n  \"requested_allowed_kinds\" : [\n    \"cpu\"\n  ],\n  \"requested_preferred_kind\" : null,\n  \"runtime\" : {\n    \"available_compute_unit_kinds\" : [\n      \"cpu\",\n      \"gpu\",\n      \"neuralEngine\"\n    ],\n    \"cpu_only_allowed_kinds\" : [\n      \"cpu\"\n    ],\n    \"default_allowed_kinds\" : [\n      \"cpu\",\n      \"gpu\",\n      \"neuralEngine\"\n    ],\n    \"default_preferred_kind\" : null,\n    \"device_architecture_name\" : \"h16c\",\n    \"os_version\" : \"27.0.1\",\n    \"os_version_string\" : \"Version 27.0.1 (Build 26A434)\"\n  }\n}\n"
+}

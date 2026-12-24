@@ -1,0 +1,527 @@
+{
+  "assets": [
+    {
+      "compute_types": [
+        "Bool",
+        "Float32",
+        "Int32",
+        "UInt32"
+      ],
+      "functions": [
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"x\", typeName: \"NDArray (Float32, 1 \u00d7 16 \u00d7 64)\", description: \"\")"
+          ],
+          "name": "main",
+          "outputs": [
+            "ValueDescriptor(name: \"y\", typeName: \"NDArray (Float32, 1 \u00d7 16 \u00d7 32)\", description: \"\")",
+            "ValueDescriptor(name: \"top\", typeName: \"NDArray (Int32, 1 \u00d7 16 \u00d7 1)\", description: \"\")"
+          ],
+          "states": []
+        }
+      ],
+      "is_valid": true,
+      "metadata": {
+        "author": "DynamisNPU",
+        "creation_date": "2026-12-24T17:46:59Z",
+        "creator_defined_keys": [],
+        "description": "tiny-mlp-v1: seeded two-layer MLP fixture for the DynamisNPU N0 bridge proof",
+        "license": "Apache-2.0"
+      },
+      "operation_distribution": [
+        "OperationCount(operationName: \"constant\", count: 25)",
+        "OperationCount(operationName: \"add\", count: 2)",
+        "OperationCount(operationName: \"batch_matmul\", count: 2)",
+        "OperationCount(operationName: \"broadcast_in_dims\", count: 2)",
+        "OperationCount(operationName: \"broadcast_to\", count: 2)",
+        "OperationCount(operationName: \"broadcasting_add\", count: 2)",
+        "OperationCount(operationName: \"broadcasting_batch_matmul\", count: 2)",
+        "OperationCount(operationName: \"concat\", count: 2)",
+        "OperationCount(operationName: \"reshape\", count: 2)",
+        "OperationCount(operationName: \"slice\", count: 2)",
+        "OperationCount(operationName: \"argmax\", count: 1)",
+        "OperationCount(operationName: \"cast\", count: 1)",
+        "OperationCount(operationName: \"greater\", count: 1)",
+        "OperationCount(operationName: \"reduce_index\", count: 1)",
+        "OperationCount(operationName: \"tanh\", count: 1)"
+      ],
+      "path_basename": "tiny-mlp.aimodel",
+      "storage_types": [
+        "StorageType(typeName: \"Float32\", count: 6241)",
+        "StorageType(typeName: \"Int32\", count: 9)",
+        "StorageType(typeName: \"UInt32\", count: 8)"
+      ]
+    },
+    {
+      "compute_types": [
+        "Float16",
+        "Float32",
+        "Int32",
+        "Int4",
+        "Int8",
+        "UInt32",
+        "UInt64"
+      ],
+      "functions": [
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 12288 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 12288)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 12289)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 545)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "decode_cache_12288",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 16384 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 16384)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 16385)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 545)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "decode_cache_16384",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 32768 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 32768)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 32769)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 545)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "decode_cache_32768",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4096 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4096)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 4097)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 545)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "decode_cache_4096",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 8192 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 8192)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 8193)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 545)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "decode_cache_8192",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 1)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 1 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 12288 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 12288)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 12416)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 672)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "prefill_128_cache_12288",
+          "outputs": [
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 128 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 128 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 128)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 128)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 16384 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 16384)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 16512)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 672)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "prefill_128_cache_16384",
+          "outputs": [
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 128 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 128 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 128)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 128)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 32768 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 32768)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 32896)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 672)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "prefill_128_cache_32768",
+          "outputs": [
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 128 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 128 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 128)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 128)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4096 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4096)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 4224)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 672)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "prefill_128_cache_4096",
+          "outputs": [
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 128 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 128 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 128)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 128)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 8192 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 8192)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 8320)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 128 \u00d7 672)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 128 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "prefill_128_cache_8192",
+          "outputs": [
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 128 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 128 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 128)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 128)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 12288 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 12288)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 12292)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 548)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "verify_cache_12288",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 4 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 16384 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 16384)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 16388)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 548)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "verify_cache_16384",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 4 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 32768 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 32768)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 32772)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 548)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "verify_cache_32768",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 4 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4096 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4096)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 4100)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 548)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "verify_cache_4096",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 4 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        },
+        {
+          "inputs": [
+            "ValueDescriptor(name: \"embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 544 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 8192 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 544)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_cache_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 8192)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_global\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 8196)\", description: \"\")",
+            "ValueDescriptor(name: \"mask_local\", typeName: \"NDArray (Float32, 1 \u00d7 1 \u00d7 4 \u00d7 548)\", description: \"\")",
+            "ValueDescriptor(name: \"per_layer_embeddings\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 35 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_cos\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_local_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"pos_emb_sin\", typeName: \"NDArray (Float32, 1 \u00d7 4 \u00d7 1 \u00d7 512)\", description: \"\")"
+          ],
+          "name": "verify_cache_8192",
+          "outputs": [
+            "ValueDescriptor(name: \"activations\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 1536)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 4 \u00d7 256)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_k_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 4 \u00d7 512)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_0\", typeName: \"NDArray (Float16, 12 \u00d7 1 \u00d7 256 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"kv_slice_v_1\", typeName: \"NDArray (Float16, 3 \u00d7 1 \u00d7 512 \u00d7 4)\", description: \"\")",
+            "ValueDescriptor(name: \"logits\", typeName: \"NDArray (Float16, 1 \u00d7 4 \u00d7 262144)\", description: \"\")"
+          ],
+          "states": []
+        }
+      ],
+      "is_valid": true,
+      "metadata": {
+        "author": "",
+        "creation_date": null,
+        "creator_defined_keys": [],
+        "description": "",
+        "license": ""
+      },
+      "operation_distribution": [
+        "OperationCount(operationName: \"constant\", count: 93987)",
+        "OperationCount(operationName: \"reshape\", count: 18037)",
+        "OperationCount(operationName: \"broadcast_in_dims\", count: 15540)",
+        "OperationCount(operationName: \"slice\", count: 8030)",
+        "OperationCount(operationName: \"maximum\", count: 6987)",
+        "OperationCount(operationName: \"broadcasting_maximum\", count: 6679)",
+        "OperationCount(operationName: \"broadcasting_minimum\", count: 6395)",
+        "OperationCount(operationName: \"minimum\", count: 6395)",
+        "OperationCount(operationName: \"batch_matmul\", count: 5511)",
+        "OperationCount(operationName: \"broadcasting_batch_matmul\", count: 5511)",
+        "OperationCount(operationName: \"transpose\", count: 4848)",
+        "OperationCount(operationName: \"concat\", count: 4693)",
+        "OperationCount(operationName: \"add\", count: 4212)",
+        "OperationCount(operationName: \"mul\", count: 3680)",
+        "OperationCount(operationName: \"broadcasting_mul\", count: 3662)",
+        "OperationCount(operationName: \"broadcast_to\", count: 3638)",
+        "OperationCount(operationName: \"broadcasting_add\", count: 3530)",
+        "OperationCount(operationName: \"blockwise_shift_scale\", count: 3415)",
+        "OperationCount(operationName: \"invoke\", count: 3000)",
+        "OperationCount(operationName: \"exp\", count: 1028)",
+        "OperationCount(operationName: \"reduce\", count: 1008)",
+        "OperationCount(operationName: \"cast\", count: 856)",
+        "OperationCount(operationName: \"gelu\", count: 840)",
+        "OperationCount(operationName: \"broadcasting_divide\", count: 774)",
+        "OperationCount(operationName: \"divide\", count: 774)",
+        "OperationCount(operationName: \"reduce_sum\", count: 682)",
+        "OperationCount(operationName: \"broadcasting_sub\", count: 672)",
+        "OperationCount(operationName: \"sub\", count: 672)",
+        "OperationCount(operationName: \"broadcast_shapes\", count: 625)",
+        "OperationCount(operationName: \"softmax\", count: 356)",
+        "OperationCount(operationName: \"reduce_max\", count: 308)",
+        "OperationCount(operationName: \"gather_nd\", count: 18)",
+        "OperationCount(operationName: \"get_shape\", count: 18)",
+        "OperationCount(operationName: \"reduce_mean\", count: 18)",
+        "OperationCount(operationName: \"reduce_product\", count: 18)",
+        "OperationCount(operationName: \"rsqrt\", count: 18)",
+        "OperationCount(operationName: \"tanh\", count: 10)"
+      ],
+      "path_basename": "main.aimodel (LiteRT-LM Core AI cache for gemma-4-E2B-it_coreai_4k_32k.litertlm; not redistributed)",
+      "storage_types": [
+        "StorageType(typeName: \"Int4\", count: 2238474496)",
+        "StorageType(typeName: \"Int8\", count: 41289216)",
+        "StorageType(typeName: \"Float16\", count: 1755466)",
+        "StorageType(typeName: \"Int32\", count: 938)",
+        "StorageType(typeName: \"UInt32\", count: 383)",
+        "StorageType(typeName: \"Float32\", count: 2)",
+        "StorageType(typeName: \"UInt64\", count: 1)"
+      ]
+    }
+  ],
+  "recorded": "2026-12-24",
+  "runtime": {
+    "available_compute_unit_kinds": [
+      "cpu",
+      "gpu",
+      "neuralEngine"
+    ],
+    "cpu_only_allowed_kinds": [
+      "cpu"
+    ],
+    "default_allowed_kinds": [
+      "cpu",
+      "gpu",
+      "neuralEngine"
+    ],
+    "default_preferred_kind": null,
+    "device_architecture_name": "h16c",
+    "os_version": "27.0.1",
+    "os_version_string": "Version 27.0.1 (Build 26A434)"
+  },
+  "tool": "npu-native-check inventory (no specialization, no execution)"
+}
