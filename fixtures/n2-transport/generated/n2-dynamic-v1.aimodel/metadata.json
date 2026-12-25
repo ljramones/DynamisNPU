@@ -1,0 +1,8 @@
+{
+  "producer" : "coreai-core 1.0.0",
+  "assetVersion" : "2.0",
+  "creationDate" : "20261225T205405Z",
+  "license" : "Apache-2.0",
+  "author" : "DynamisNPU",
+  "description" : "n2-dynamic-v1: dynamic token dimension (DynamisNPU N2 transport fixture)"
+}
