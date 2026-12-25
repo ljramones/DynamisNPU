@@ -11,9 +11,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** N0 step 4: creation and release, independent sessions, busy close and resource recovery. */
+@Tag("model-call")
 class LifecycleTest {
 
     @BeforeAll
