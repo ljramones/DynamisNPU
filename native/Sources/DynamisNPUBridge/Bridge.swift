@@ -566,6 +566,7 @@ public func dnpu_session_read_output(_ handle: UnsafeMutableRawPointer?, _ name:
     guarded {
         let name = try string(name, "output name")
         return try registry.withLease(UInt(handle: handle), .session, as: SessionBox.self) { session in
+            TestHook.reach(.readOutputBegin)
             let (array, record): (NDArray, ValueRecord) = try session.lock.withLock {
                 guard session.isIdle else { throw BridgeError(Status.busy, "a run is pending") }
                 guard let array = session.outputs[name], let record = session.outputRecords[name] else {
@@ -587,6 +588,7 @@ public func dnpu_session_read_output(_ handle: UnsafeMutableRawPointer?, _ name:
             try readStorage(of: array) { storage in
                 try Layout.copyOut(from: storage, to: destination, capacity: limit, plan)
             }
+            TestHook.reach(.readOutputBeforeAccount)
             session.lock.withLock { session.outputRecords[name]?.copies += 1 }
             return Status.ok
         }

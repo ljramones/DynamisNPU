@@ -149,6 +149,73 @@ do {
     expect(tooSmall == Status.bufferTooSmall, "small destination refused")
 }
 
+// MARK: - R5: a writable layout must be provably free of overlap
+
+let sentinel: UInt32 = 0xA5A5_A5A5
+
+/// Plans and copies coordinate-coded elements into sentinel-filled storage
+/// as dnpu_session_set_input does, returning the status and the storage.
+func writeAttempt(_ shape: [Int], _ strides: [Int], storageElements: Int) -> (Int32, [UInt32]) {
+    let count = shape.reduce(1, *)
+    let source: [UInt32] = (0..<count).map { UInt32(0x1000_0000 + $0) }
+    var storage = [UInt32](repeating: sentinel, count: storageElements)
+    let status = code {
+        let p = try Layout.plan(shape: shape, strides: strides, elementSize: 4, forWriting: true)
+        try storage.withUnsafeMutableBytes { s in
+            try source.withUnsafeBytes { src in
+                try Layout.copyIn(from: src.baseAddress!, sourceBytes: count * 4, to: s, p)
+            }
+        }
+    }
+    return (status, storage)
+}
+
+/// Independent reference, not the production walker: element offsets from
+/// explicit row-major coordinates, ignoring unit dimensions.
+func referenceOffsets(_ shape: [Int], _ strides: [Int]) -> [Int] {
+    let count = shape.reduce(1, *)
+    return (0..<count).map { linear in
+        var rest = linear, offset = 0
+        for d in stride(from: shape.count - 1, through: 0, by: -1) {
+            let i = rest % shape[d]
+            rest /= shape[d]
+            if shape[d] > 1 { offset += i * strides[d] }
+        }
+        return offset
+    }
+}
+
+for (shape, strides, what) in [([2, 2], [1, 1], "[2,2] strides [1,1]: offsets 0,1,1,2"),
+                               ([2, 3, 2], [3, 1, 2], "rank-3 [2,3,2] strides [3,1,2]: (0,0,1) and (0,2,0) both reach offset 2"),
+                               ([3, 2], [2, 2], "[3,2] strides [2,2]: equal strides on two written dimensions"),
+                               ([2, 2], [0, 1], "[2,2] strides [0,1]: zero stride on a written dimension"),
+                               ([2, 2], [2, -1], "[2,2] strides [2,-1]: negative stride"),
+                               ([2, 3], [3, 2], "conservative exclusion: [2,3] strides [3,2] (offsets 0,2,4,3,5,7 happen to be distinct)")] {
+    let (status, storage) = writeAttempt(shape, strides, storageElements: 16)
+    expect(status == Status.unsupported && storage.allSatisfy { $0 == sentinel },
+           "R5: writable layout refused before any write, sentinels intact: \(what)")
+}
+expect(message { _ = try Layout.plan(shape: [2, 2], strides: [1, 1], elementSize: 4, forWriting: true) }
+       .contains("could share storage"), "R5: the refusal says why")
+expect(plan([2, 2], [1, 1], write: false) != nil, "R5: an overlapping layout stays readable (reading an element twice is harmless)")
+do {
+    let (status, storage) = writeAttempt([2, 3], [Int.max / 2, 1], storageElements: 16)
+    expect(status == Status.invalidArgument && storage.allSatisfy { $0 == sentinel },
+           "R5: a writable layout whose offsets overflow is typed, sentinels intact")
+}
+for (shape, strides, storage, what) in [([2, 3], [3, 1], 6, "dense"), ([2, 3], [4, 1], 8, "padded rows"),
+                                        ([2, 3], [1, 2], 6, "transposed"), ([2, 3, 4], [1, 2, 6], 24, "rank-3 permuted"),
+                                        ([1, 4], [Int.max, 1], 4, "unit dimension with a huge stride"),
+                                        ([2, 1, 3], [3, 999_999, 1], 6, "inner unit dimension"),
+                                        ([4], [2], 8, "strided vector"), ([], [], 1, "rank 0")] {
+    let (status, out) = writeAttempt(shape, strides, storageElements: storage)
+    let expected = referenceOffsets(shape, strides)
+    var model = [UInt32](repeating: sentinel, count: storage)
+    for (linear, offset) in expected.enumerated() { model[offset] = UInt32(0x1000_0000 + linear) }
+    expect(status == Status.ok && Set(expected).count == expected.count && out == model,
+           "R5: \(what) layout accepted; every element at its reference offset, padding untouched")
+}
+
 // MARK: - Handle table (F1, F4)
 
 final class Thing {}
@@ -208,6 +275,41 @@ do {
     expect(table.census().live == 0, "no handle leaked under concurrency")
 } catch {
     expect(false, "concurrent removal threw \(error)")
+}
+
+// MARK: - R3: a slot's last generation retires it
+
+func slotOf(_ raw: UInt) -> UInt { raw & 0xffff_ffff }
+do {
+    let small = HandleTable(capacity: 3, firstGeneration: UInt32.max - 1)
+    let model = try small.register(.model, Thing())
+    let s1 = try small.register(.session, Thing(), parent: model)
+    expect(s1 >> 32 == UInt(UInt32.max - 1), "R3: a table can start near the generation limit (test seam)")
+    _ = try small.remove(s1, .session) { _ in }
+    let s2 = try small.register(.session, Thing(), parent: model)
+    expect(slotOf(s2) == slotOf(s1) && s2 >> 32 == UInt(UInt32.max), "R3: last valid reuse at generation 2^32-1")
+    _ = try small.remove(s2, .session) { _ in }
+    expect(small.stats().retired == 1, "R3: releasing the last generation retires the slot")
+    expect(code { _ = try small.remove(s2, .session) { _ in } } == Status.state
+           && code { _ = try small.remove(s1, .session) { _ in } } == Status.state,
+           "R3: duplicate and stale releases of the retired slot are STATE")
+    expect((try? small.childCount(model)) == 0, "R3: the parent count fell once")
+    let s3 = try small.register(.session, Thing(), parent: model)
+    expect(slotOf(s3) != slotOf(s2), "R3: the retired slot is never reissued; another slot is allocated")
+    expect(code { _ = try small.register(.session, Thing(), parent: model) } == Status.unavailable,
+           "R3: exhaustion (capacity 3: one live model, one retired, one live session) is UNAVAILABLE")
+    expect(message { _ = try small.register(.model, Thing()) }.contains("retired"), "R3: the exhaustion message counts retired slots")
+    expect((try? small.childCount(model)) == 1, "R3: a failed registration leaves the parent count alone")
+    _ = try small.remove(s3, .session) { _ in }
+    _ = try small.remove(model, .model) { _ in }
+    let again = try small.register(.model, Thing())
+    expect(again >> 32 == UInt(UInt32.max), "R3: a freed slot at the last generation is still issued once")
+    _ = try small.remove(again, .model) { _ in }
+    let stats = small.stats()
+    expect(stats.live == 0 && stats.leases == 0 && stats.retired == 2 && stats.slots == 3,
+           "R3: final state: nothing live, two slots retired, three slots in all")
+} catch {
+    expect(false, "R3 sequence threw \(error)")
 }
 
 // MARK: - Policy table

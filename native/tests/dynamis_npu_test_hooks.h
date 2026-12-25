@@ -14,7 +14,11 @@ extern "C" {
 enum {
     DNPU_TEST_HOOK_SESSION_OPEN_BEFORE_REGISTER = 1,
     DNPU_TEST_HOOK_SET_INPUT_BEFORE_WRITE = 2,
-    DNPU_TEST_HOOK_RUN_BEGIN = 3
+    DNPU_TEST_HOOK_RUN_BEGIN = 3,
+    /* dnpu_session_read_output: before it snapshots the result. */
+    DNPU_TEST_HOOK_READ_OUTPUT_BEGIN = 4,
+    /* dnpu_session_read_output: after the copy, before the copy is accounted. */
+    DNPU_TEST_HOOK_READ_OUTPUT_BEFORE_ACCOUNT = 5
 };
 
 enum {
@@ -35,6 +39,13 @@ int dnpu_test_release(int32_t point);
 int dnpu_test_census(int64_t *live, int64_t *leases);
 /* The model's open-session count as the handle table records it. */
 int dnpu_test_session_count(DNPUModel *model, int32_t *count);
+/* Raises the generation of every free slot, and of slots created later, to at
+ * least generation_floor (generations only rise). A positive capacity caps
+ * the number of slots, never below those that exist. */
+int dnpu_test_handle_seed(uint32_t generation_floor, int64_t capacity);
+/* Live handles, leases held, slots retired at their last generation, and all
+ * slots ever created. */
+int dnpu_test_handle_stats(int64_t *live, int64_t *leases, int64_t *retired, int64_t *slots);
 
 #ifdef __cplusplus
 }

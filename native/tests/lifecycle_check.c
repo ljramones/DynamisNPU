@@ -14,7 +14,9 @@
  * Findings covered: F1 (exact release accounting, stale and reused handles),
  * F4 (close against running calls), F2 (overflowing dynamic shapes), F7
  * (interleaved layouts refused before any write), F3/F11 (negotiation and
- * status codes), policy refusal before any Core AI call.
+ * status codes), policy refusal before any Core AI call; N1 review R3 (a
+ * slot's last generation retires it; typed exhaustion) and R4 (each read
+ * copies one result and is charged to it; the documented C sequence rule).
  */
 #include "dynamis_npu.h"
 #include "dynamis_npu_test_hooks.h"
@@ -515,6 +517,191 @@ static void check_mixed(int threads, int rounds) {
            busy);
 }
 
+/* ---- R4: result reads, replacement and copy accounting -------------------- */
+
+/* The session report's value for key, searched after the first occurrence of
+ * scope (or from the start); -1 when absent. Reports are sorted-key JSON. */
+static long report_number(DNPUSession *s, const char *scope, const char *key) {
+    static char buffer[8192];
+    uint64_t length = 0;
+    if (dnpu_session_report(s, buffer, sizeof buffer - 1, &length) != DNPU_OK) return -1;
+    buffer[length] = '\0';
+    const char *from = scope ? strstr(buffer, scope) : buffer;
+    if (!from) return -1;
+    char pattern[96];
+    snprintf(pattern, sizeof pattern, "\"%s\":", key);
+    const char *at = strstr(from, pattern);
+    return at ? strtol(at + strlen(pattern), NULL, 10) : -1;
+}
+
+static int run_2d(DNPUSession *s, int64_t rows, int64_t cols, const float *values) {
+    int64_t shape[2] = {rows, cols};
+    int32_t done = 0;
+    return dnpu_session_set_input(s, "x", DNPU_SCALAR_FLOAT32, 2, shape, values, (uint64_t)(rows * cols) * 4) == DNPU_OK
+           && dnpu_session_submit(s) == DNPU_OK && dnpu_session_await(s, -1, &done) == DNPU_OK && done == 1;
+}
+
+typedef struct {
+    DNPUSession *session;
+    float y[8];
+    int status;
+} reader_t;
+
+static void *read_y(void *arg) {
+    reader_t *r = arg;
+    r->status = dnpu_session_read_output(r->session, "y", r->y, sizeof r->y);
+    return NULL;
+}
+
+static void check_r4_results(void) {
+    int64_t dyn[2] = {-1, -1};
+    DNPUModel *m = synthetic(2, dyn, 0);
+    DNPUSession *s = NULL;
+    EXPECT(m && dnpu_session_open(m, "main", &s) == DNPU_OK, "R4: dynamic synthetic session");
+    float v1[8], v2[8], v3[8];
+    for (int i = 0; i < 8; i++) {
+        v1[i] = 1.0f + (float)i;
+        v2[i] = 101.0f + (float)i;
+        v3[i] = 201.0f + (float)i;
+    }
+    EXPECT(run_2d(s, 2, 4, v1), "R4: result 1 is [2,4]");
+
+    /* A newer result is published between a read's copy and its accounting. */
+    reader_t a = {s, {0}, -1};
+    pthread_t t;
+    dnpu_test_arm(DNPU_TEST_HOOK_READ_OUTPUT_BEFORE_ACCOUNT);
+    pthread_create(&t, NULL, read_y, &a);
+    EXPECT(dnpu_test_await_parked(DNPU_TEST_HOOK_READ_OUTPUT_BEFORE_ACCOUNT, 5000) == DNPU_OK,
+           "R4: read of result 1 parked after its copy, before accounting");
+    EXPECT(run_2d(s, 4, 2, v2), "R4: result 2 ([4,2], same byte count, other values) replaces result 1 meanwhile");
+    dnpu_test_release(DNPU_TEST_HOOK_READ_OUTPUT_BEFORE_ACCOUNT);
+    pthread_join(t, NULL);
+    EXPECT(a.status == DNPU_OK && memcmp(a.y, v1, sizeof v1) == 0, "R4: that read copied exactly result 1's bytes");
+    EXPECT(report_number(s, "\"outputs\"", "copies") == 0,
+           "R4: result 2's copy count is 0: the old copy was not charged to the newer result (%ld)",
+           report_number(s, "\"outputs\"", "copies"));
+    EXPECT(report_number(s, NULL, "copies_of_replaced_results") == 1,
+           "R4: the old copy is accounted as a copy of a replaced result (%ld)",
+           report_number(s, NULL, "copies_of_replaced_results"));
+    float y[8] = {0};
+    EXPECT(dnpu_session_read_output(s, "y", y, sizeof y) == DNPU_OK && memcmp(y, v2, sizeof v2) == 0
+               && report_number(s, "\"outputs\"", "copies") == 1,
+           "R4: a read of result 2 returns result 2 and is charged to it");
+
+    /* A direct C caller that does not serialize its sequence: a run completes
+     * between output_descriptor and read_output. Each call is coherent on its
+     * own; the pair is not, as the header documents. */
+    int32_t type = 0, rank = 0;
+    int64_t shape[DNPU_MAX_RANK] = {0};
+    uint64_t bytes = 0;
+    EXPECT(dnpu_session_output_descriptor(s, "y", &type, &rank, shape, DNPU_MAX_RANK, &bytes) == DNPU_OK && rank == 2
+               && shape[0] == 4 && shape[1] == 2 && bytes == 32,
+           "R4: descriptor describes result 2 ([4,2], 32 bytes)");
+    reader_t b = {s, {0}, -1};
+    dnpu_test_arm(DNPU_TEST_HOOK_READ_OUTPUT_BEGIN);
+    pthread_create(&t, NULL, read_y, &b);
+    EXPECT(dnpu_test_await_parked(DNPU_TEST_HOOK_READ_OUTPUT_BEGIN, 5000) == DNPU_OK, "R4: read parked before its snapshot");
+    EXPECT(run_2d(s, 8, 1, v3), "R4: result 3 ([8,1]) completes between the descriptor and the read");
+    dnpu_test_release(DNPU_TEST_HOOK_READ_OUTPUT_BEGIN);
+    pthread_join(t, NULL);
+    EXPECT(b.status == DNPU_OK && memcmp(b.y, v3, sizeof v3) == 0,
+           "R4: the read copied all of result 3, never a mixture (an unserialized C caller sees the newer result)");
+    EXPECT(report_number(s, "\"outputs\"", "copies") == 1 && report_number(s, NULL, "copies_of_replaced_results") == 1,
+           "R4: that copy is charged to result 3, the result it copied");
+    EXPECT(report_number(s, NULL, "result_serial") == 3, "R4: three results published (%ld)",
+           report_number(s, NULL, "result_serial"));
+    EXPECT(dnpu_session_release(s) == DNPU_OK && dnpu_model_release(m) == DNPU_OK, "R4: cleanup");
+}
+
+/* ---- R3: a slot's last generation retires it ------------------------------ */
+
+static uint32_t generation_of(const void *handle) { return (uint32_t)((uintptr_t)handle >> 32); }
+static uint32_t slot_of(const void *handle) { return (uint32_t)((uintptr_t)handle & 0xFFFFFFFFu); }
+
+static void handle_stats(int64_t out[4]) {
+    if (dnpu_test_handle_stats(&out[0], &out[1], &out[2], &out[3]) != DNPU_OK) out[0] = out[1] = out[2] = out[3] = -1;
+}
+
+static void check_r3_retirement(void) {
+    int64_t before[4], after[4];
+    handle_stats(before);
+    EXPECT(before[0] == 0 && before[1] == 0, "R3: baseline: no live handle or lease (%lld slots, %lld retired)",
+           (long long)before[3], (long long)before[2]);
+    EXPECT(dnpu_test_handle_seed(UINT32_MAX - 1, 0) == DNPU_OK, "R3: free and new slots seeded to generation 2^32-2");
+    EXPECT(dnpu_test_handle_seed(0, 0) == DNPU_ERR_INVALID_ARGUMENT, "R3: generation floor 0 refused");
+
+    DNPUModel *m = synthetic(3, X_SHAPE, 0);
+    DNPUSession *s1 = NULL, *s2 = NULL, *s3 = NULL;
+    EXPECT(m && dnpu_session_open(m, "main", &s1) == DNPU_OK && generation_of(s1) == UINT32_MAX - 1,
+           "R3: session 1 issued at generation 2^32-2 (got %u)", generation_of(s1));
+    EXPECT(dnpu_session_release(s1) == DNPU_OK, "R3: release session 1");
+    EXPECT(dnpu_session_open(m, "main", &s2) == DNPU_OK && slot_of(s2) == slot_of(s1) && generation_of(s2) == UINT32_MAX,
+           "R3: last valid reuse: session 2 takes the same slot at generation 2^32-1 (slot %u gen %u)", slot_of(s2),
+           generation_of(s2));
+    EXPECT(run_once(s2) && dnpu_session_release(s1) == DNPU_ERR_STATE, "R3: session 2 works; session 1's token is STATE");
+    EXPECT(dnpu_session_release(s2) == DNPU_OK && sessions_of(m) == 0, "R3: release at the last generation; parent count 0");
+    EXPECT(dnpu_session_release(s2) == DNPU_ERR_STATE && dnpu_session_release(s1) == DNPU_ERR_STATE,
+           "R3: duplicate and stale releases of the retired slot's tokens are STATE");
+    handle_stats(after);
+    EXPECT(after[2] == before[2] + 1, "R3: the slot is retired (retired %lld -> %lld)", (long long)before[2],
+           (long long)after[2]);
+    EXPECT(dnpu_session_open(m, "main", &s3) == DNPU_OK && slot_of(s3) != slot_of(s2),
+           "R3: the next session gets another slot, never the retired one (slot %u, retired slot %u, gen %u)", slot_of(s3),
+           slot_of(s2), generation_of(s3));
+    EXPECT(set_x(s2) == DNPU_ERR_STATE && set_x(s1) == DNPU_ERR_STATE && run_once(s3) && sessions_of(m) == 1,
+           "R3: old tokens never reach the new session; parent counts 1");
+    EXPECT(dnpu_session_release(s3) == DNPU_OK && dnpu_model_release(m) == DNPU_OK, "R3: cleanup");
+
+    /* Concurrent releases of a handle at the last generation. */
+    int bad = 0;
+    for (int it = 0; it < 50; it++) {
+        if (dnpu_test_handle_seed(UINT32_MAX, 0) != DNPU_OK) { bad++; break; }
+        DNPUModel *mm = synthetic(3, X_SHAPE, 0);
+        int64_t st0[4], st1[4];
+        handle_stats(st0);
+        if (!mm || generation_of(mm) != UINT32_MAX) { bad++; break; }
+        start_barrier_t start;
+        barrier_init(&start, 4);
+        pthread_t threads[4];
+        racer_t r[4];
+        for (int i = 0; i < 4; i++) {
+            r[i] = (racer_t){&start, NULL, mm, -1};
+            pthread_create(&threads[i], NULL, release_racer, &r[i]);
+        }
+        int oks = 0;
+        for (int i = 0; i < 4; i++) {
+            pthread_join(threads[i], NULL);
+            oks += r[i].status == DNPU_OK;
+            if (r[i].status != DNPU_OK && r[i].status != DNPU_ERR_STATE) bad++;
+        }
+        barrier_destroy(&start);
+        handle_stats(st1);
+        if (oks != 1 || st1[2] != st0[2] + 1 || st1[0] != 0) bad++;
+    }
+    EXPECT(bad == 0, "R3: 50 x 4 concurrent releases at the last generation: one OK, one retirement each (%d violations)", bad);
+
+    /* Exhaustion: cap the table at the slots that exist; every non-retired slot
+     * can still be used, then allocation fails with a typed error. */
+    int64_t cap[4];
+    handle_stats(cap);
+    EXPECT(dnpu_test_handle_seed(1, cap[3]) == DNPU_OK, "R3: capacity capped at the %lld existing slots", (long long)cap[3]);
+    int64_t usable = cap[3] - cap[2];
+    DNPUModel **held = calloc((size_t)(usable + 1), sizeof *held);
+    int64_t opened = 0;
+    while (opened <= usable) {
+        DNPUModel *h = NULL;
+        if (dnpu_test_model_open(3, X_SHAPE, 0, &h) != DNPU_OK) break;
+        held[opened++] = h;
+    }
+    EXPECT(opened == usable && dnpu_last_status() == DNPU_ERR_UNAVAILABLE,
+           "R3: exhaustion after the %lld usable slots is UNAVAILABLE (opened %lld): %s", (long long)usable,
+           (long long)opened, dnpu_error());
+    int released_all = 1;
+    for (int64_t i = 0; i < opened; i++) released_all &= dnpu_model_release(held[i]) == DNPU_OK;
+    free(held);
+    EXPECT(released_all, "R3: every handle opened before exhaustion releases");
+}
+
 int main(int argc, char **argv) {
     int iterations = argc > 1 ? atoi(argv[1]) : 2000;
     if (iterations <= 0) iterations = 2000;
@@ -529,7 +716,9 @@ int main(int argc, char **argv) {
     check_failures();
     check_f4();
     check_validation();
+    check_r4_results();
     check_mixed(8, 200);
+    check_r3_retirement();   /* last: it seeds generations and caps the table */
     int64_t live = -1, leases = -1;
     dnpu_test_census(&live, &leases);
     EXPECT(live == 0 && leases == 0, "no handle or lease leaked (live %lld, leases %lld)", (long long)live, (long long)leases);

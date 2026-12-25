@@ -23,6 +23,10 @@ final class TestHooks {
     static final int SESSION_OPEN_BEFORE_REGISTER = 1;
     static final int SET_INPUT_BEFORE_WRITE = 2;
     static final int RUN_BEGIN = 3;
+    /** Inside dnpu_session_read_output, before it snapshots the result. */
+    static final int READ_OUTPUT_BEGIN = 4;
+    /** Inside dnpu_session_read_output, after the copy and before it is accounted. */
+    static final int READ_OUTPUT_BEFORE_ACCOUNT = 5;
 
     static final int FLAG_FAIL_SESSION_OPEN = 2;
     static final int FLAG_FAIL_RUN = 4;

@@ -201,9 +201,10 @@ class ConcurrentLifecycleTest {
                                 session.reportJson();
                             });
                             seen.computeIfAbsent(code, k -> new AtomicInteger()).incrementAndGet();
-                            // Each call either completes or fails CLOSED: it never reaches a
+                            // Each call completes, fails CLOSED, or is refused BUSY because another
+                            // worker owns the session at that moment (R4). It never reaches a
                             // released handle and never sees a native STATE error.
-                            assertThat(code).isIn(NpuException.Code.OK, NpuException.Code.CLOSED);
+                            assertThat(code).isIn(NpuException.Code.OK, NpuException.Code.CLOSED, NpuException.Code.BUSY);
                             if (code == NpuException.Code.CLOSED) {
                                 return null;
                             }
