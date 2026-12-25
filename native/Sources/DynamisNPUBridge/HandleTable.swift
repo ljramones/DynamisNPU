@@ -40,12 +40,13 @@ struct Lease: Sendable {
 
 final class HandleTable: @unchecked Sendable {
     private struct Slot {
-        var generation: UInt32 = 1
+        var generation: UInt32
         var kind: HandleKind?
         var object: AnyObject?
         var leases = 0
         var parent: Int?
         var children = 0
+        var retired = false
     }
 
     static let maxSlots = 1 << 20
@@ -53,6 +54,16 @@ final class HandleTable: @unchecked Sendable {
     private let lock = NSLock()
     private var slots: [Slot] = []
     private var freeList: [Int] = []
+    private var capacity: Int
+    private var firstGeneration: UInt32
+
+    /// The production table uses the defaults. A smaller capacity or a later
+    /// first generation exists so tests can reach exhaustion and the last
+    /// generation of a slot without billions of cycles.
+    init(capacity: Int = HandleTable.maxSlots, firstGeneration: UInt32 = 1) {
+        self.capacity = min(max(1, capacity), Self.maxSlots)
+        self.firstGeneration = max(1, firstGeneration)
+    }
 
     static func encode(index: Int, generation: UInt32) -> UInt {
         (UInt(generation) << 32) | UInt(index + 1)
@@ -88,10 +99,10 @@ final class HandleTable: @unchecked Sendable {
             if let reused = freeList.popLast() {
                 index = reused
             } else {
-                guard slots.count < Self.maxSlots else {
-                    throw BridgeError(Status.unavailable, "handle table is full (\(Self.maxSlots) live handles)")
+                guard slots.count < capacity else {
+                    throw BridgeError(Status.unavailable, "handle table is full (\(capacity) live handles)")
                 }
-                slots.append(Slot())
+                slots.append(Slot(generation: firstGeneration))
                 index = slots.count - 1
             }
             slots[index].kind = kind
@@ -178,9 +189,38 @@ final class HandleTable: @unchecked Sendable {
         }
     }
 
+    /// Live handles, leases held, retired slots and all slots ever created.
+    func stats() -> (live: Int, leases: Int, retired: Int, slots: Int) {
+        lock.withLock {
+            let census = slots.reduce((0, 0, 0)) { acc, slot in
+                (acc.0 + (slot.kind == nil ? 0 : 1), acc.1 + slot.leases, acc.2 + (slot.retired ? 1 : 0))
+            }
+            return (census.0, census.1, census.2, slots.count)
+        }
+    }
+
     func childCount(_ raw: UInt) throws -> Int {
         try lock.withLock { slots[try locate(raw, .model)].children }
     }
+
+    #if DNPU_TEST_HOOKS
+    /// Test-hook build only: raises the generation of every free slot, and of
+    /// slots created later, to at least `floor`, and optionally lowers the
+    /// capacity (never below the slots that exist). Generations only rise, so
+    /// no token issued earlier can become valid again.
+    func testSeed(generationFloor floor: UInt32, capacity newCapacity: Int?) throws {
+        try lock.withLock {
+            guard floor >= 1 else { throw BridgeError(Status.invalidArgument, "generation floor must be at least 1") }
+            for index in freeList where slots[index].generation < floor {
+                slots[index].generation = floor
+            }
+            firstGeneration = max(firstGeneration, floor)
+            if let newCapacity {
+                capacity = min(max(newCapacity, slots.count), Self.maxSlots)
+            }
+        }
+    }
+    #endif
 
     func leaseCount(_ raw: UInt, _ kind: HandleKind) throws -> Int {
         try lock.withLock { slots[try locate(raw, kind)].leases }

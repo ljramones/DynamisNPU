@@ -19,6 +19,10 @@ enum TestHookPoint: Int32, Sendable {
     case sessionOpenBeforeRegister = 1
     case setInputBeforeWrite = 2
     case runBegin = 3
+    /// dnpu_session_read_output, after its lease and before it snapshots the result.
+    case readOutputBegin = 4
+    /// dnpu_session_read_output, after the copy and before the copy is accounted.
+    case readOutputBeforeAccount = 5
 }
 
 #if !DNPU_TEST_HOOKS
@@ -211,6 +215,33 @@ public func dnpu_test_census(_ live: UnsafeMutablePointer<Int64>?, _ leases: Uns
         let census = registry.census()
         live.pointee = Int64(census.live)
         leases.pointee = Int64(census.leases)
+        return Status.ok
+    }
+}
+
+/// Raises every free slot's generation, and that of slots created later, to at
+/// least generation_floor; a positive capacity also caps the table's slots.
+@_cdecl("dnpu_test_handle_seed")
+public func dnpu_test_handle_seed(_ generationFloor: UInt32, _ capacity: Int64) -> Int32 {
+    guarded {
+        try registry.testSeed(generationFloor: generationFloor, capacity: capacity > 0 ? Int(capacity) : nil)
+        return Status.ok
+    }
+}
+
+@_cdecl("dnpu_test_handle_stats")
+public func dnpu_test_handle_stats(_ live: UnsafeMutablePointer<Int64>?, _ leases: UnsafeMutablePointer<Int64>?,
+                                   _ retired: UnsafeMutablePointer<Int64>?, _ slots: UnsafeMutablePointer<Int64>?) -> Int32 {
+    guarded {
+        let live = try aligned(live, "live pointer")
+        let leases = try aligned(leases, "leases pointer")
+        let retired = try aligned(retired, "retired pointer")
+        let slots = try aligned(slots, "slots pointer")
+        let stats = registry.stats()
+        live.pointee = Int64(stats.live)
+        leases.pointee = Int64(stats.leases)
+        retired.pointee = Int64(stats.retired)
+        slots.pointee = Int64(stats.slots)
         return Status.ok
     }
 }
