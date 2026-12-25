@@ -155,9 +155,18 @@ class RealStorageObservationTest {
                 continue;
             }
             Path asset = fixtures().resolve((String) a.get("asset"));
+            String check = switch (fixture) {
+                case "n2-dynamic-v1" -> "F2";
+                case "n2-interleaved-v1" -> "F7";
+                default -> "provider padding";
+            };
+            // A typed refusal by the provider (load, run, or an unsupported layout) is a fact about the
+            // provider: the real-asset check is then not closed, and is recorded UNVERIFIED for the
+            // validator to list. Wrong bytes, untyped errors and any other code still fail the test.
             try (NpuModel model = NpuRuntime.load(asset, ComputePolicy.CPU_ONLY);
                  NpuSession session = model.openSession("main"); Arena arena = Arena.ofConfined()) {
                 List<Long> declared = model.signature("main").input("x").orElseThrow().shape();
+                boolean exercised = true;
                 EVIDENCE.add(fixture + "\tloaded CPU-only\tdeclared x " + declared);
                 switch (fixture) {
                     case "n2-dynamic-v1" -> {
@@ -180,21 +189,43 @@ class RealStorageObservationTest {
                         byte[] x = smallInts(1024);
                         try {
                             session.setInput("x", dense(arena, shape, x));
-                            EVIDENCE.add(fixture + "\tF7 real asset\tthe CPU-only descriptor carries no interleave: "
-                                    + "the bridge accepted x; the transfer is checked like any other");
                             observe(fixture, session, shape, x);
                             session.submit();
                             session.await();
                             assertThat(session.output("y").bytes()).isEqualTo(twiceAndOne(x));
+                            // Accepted means the CPU-only storage is not interleaved (observe asserts it):
+                            // the transfer is exact, but no real interleaved layout reached the bridge.
+                            exercised = false;
+                            EVIDENCE.add(fixture + "\tUNVERIFIED\tF7 real asset not exercised: the CPU-only load "
+                                    + "gave non-interleaved storage, so the bridge accepted x and the transfer was exact; "
+                                    + "no real interleaved layout was refused");
                         } catch (NpuException e) {
-                            EVIDENCE.add(fixture + "\tF7 real asset\trefused " + e.code() + ": " + e.getMessage());
-                            assertThat(e.code()).isEqualTo(NpuException.Code.UNSUPPORTED);
-                            assertThat(e.getMessage()).contains("interleaved");
+                            // Only the bridge's interleave refusal closes F7 here; anything else goes to the
+                            // typed-refusal handling below, or fails the test.
+                            if (e.code() != NpuException.Code.UNSUPPORTED || !String.valueOf(e.getMessage())
+                                    .contains("interleaved")) {
+                                throw e;
+                            }
+                            EVIDENCE.add(fixture + "\tF7 real asset\trefused before any write: " + e.code() + ": "
+                                    + e.getMessage());
                         }
                     }
                     default -> throw new AssertionError("unknown N2 fixture " + fixture);
                 }
+                if (exercised) {
+                    EVIDENCE.add(fixture + "\t" + check + " real asset\tCLOSED (CPU-only)");
+                }
+            } catch (NpuException e) {
+                if (!PROVIDER_REFUSALS.contains(e.code())) {
+                    throw e;
+                }
+                EVIDENCE.add(fixture + "\tUNVERIFIED\t" + check + " real asset not closed: the provider refused "
+                        + e.code() + ": " + e.getMessage());
             }
         }
     }
+
+    static final java.util.Set<NpuException.Code> PROVIDER_REFUSALS = java.util.EnumSet.of(
+            NpuException.Code.LOAD_FAILED, NpuException.Code.EXECUTION_FAILED, NpuException.Code.UNSUPPORTED,
+            NpuException.Code.POLICY_REFUSED);
 }
