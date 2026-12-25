@@ -77,6 +77,41 @@ The rule is one owner per session at a time, and it costs no ABI change.
   - A second waiter is still `BUSY`. Different sessions are independent.
 - **Rejected alternative:** a new export, a descriptor-plus-read call or a result generation token, would make the C sequence atomic. It would extend ABI 2 for a guarantee the Java layer already gives.
 
+### A compound run is one operation (session corrections A and B)
+
+Two gaps in the Java `NpuSession.run` were found after the R4 correction. Neither needed an ABI change.
+
+- **A, lifetime across the run:**
+  - Before: `run` owned the session throughout, but it held the handle guard only inside each step. A `close()` from another thread could succeed between the last input and the submit, or between the await and the first output read. The next step then threw `CLOSED`, and the run was lost.
+  - Now: `run` holds the guard's read lock from its first look at the input map to its last output copy. The steps take the read lock and ownership again, reentrantly on the same thread. A competing `close()` is `BUSY` at any point of a run, and it leaves the session usable.
+  - Lock order is unchanged: ownership first, then the read lock. `close()` never waits for either, so a waiting close cannot deadlock against a run. Both locks are released on every exit, including exceptions.
+- **Caller code during a run:**
+  - The traversal of the caller's map is the only caller code that `run` executes.
+  - A call on the same session from that code is `BUSY`. This includes `close()`, whose write lock cannot be taken while the run holds the read lock, even on the same thread.
+  - The run then continues unaffected. An exception from the map propagates unchanged, and nothing has been written.
+- **B, stale inputs:** native input bindings persist across runs by design. A C caller, or a Java caller using separate calls, may set only the inputs that change. Before the correction, `run` inherited that persistence:
+  - after a complete run, a request without an input submitted the previous run's value;
+  - a request whose last entry failed native validation left its earlier entries installed.
+- **B, the fix:**
+  - `run` reads the caller's map once into a snapshot and validates all of it before writing anything. Every declared input must appear exactly once, with nothing extra. Each tensor's type, rank, dimensions and byte count must match. A dynamic dimension accepts any positive size.
+  - A failed request writes and submits nothing, on fresh and reused sessions alike.
+  - Each failure is a typed error:
+    - `INVALID_ARGUMENT`: a null name or tensor, a duplicated name, a missing input, or a wrong byte count;
+    - `NOT_FOUND`: an unknown name;
+    - `UNSUPPORTED`: an input type that ABI 2 cannot transfer;
+    - `TYPE_MISMATCH`: a wrong scalar type;
+    - `SHAPE_MISMATCH`: a wrong rank or dimension.
+  - `run` then writes every input in signature order and submits only after all the writes succeed.
+- **Recovery rule:**
+  - If the bridge refuses a write after validation, for example an input layout that ABI 2 cannot fill, `run` throws that error and submits nothing.
+  - Inputs it wrote before the refusal stay installed. No later `run` can consume them, because every run writes all inputs before it submits.
+  - A caller continuing with separate calls after a failed run must set every input again before `submit`.
+  - Low-level semantics are unchanged: `setInput` bindings still persist between separate calls.
+- **Evidence:**
+  - `SessionRunIntegrityTest` (test-hook library) parks a run at each gap with a test-only gate and checks the native write and run counters there. It covers the invalid-request cases, a partial native write failure and its recovery, and a map whose second traversal differs.
+  - `lifecycle_check` shows the persistent bindings at the C ABI.
+  - `TinyMlpCpuTest` repeats the stale-input case live on CPU: valid `x`, then a request without `x`, then a distinct valid `x`.
+
 ## 3. Validation before any write (F2, F7)
 
 `dnpu_session_set_input` checks, in order:
