@@ -10,12 +10,27 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
- * One loaded model function with its own inputs and results. Thread-safe.
+ * One loaded model function with its own inputs and results. Safe to share between threads;
+ * used by one owner at a time.
  *
  * <p>Usage: set every input, {@link #submit()}, {@link #await()}, then read outputs. A
  * submitted run must be awaited before the session can close.
+ *
+ * <p>Ownership: {@link #setInput}, {@link #submit()}, {@link #await}, {@link #output} and
+ * {@link #run} each own the session while they execute. A call from another thread meanwhile is
+ * refused at once with {@link NpuException.Code#BUSY}; it never waits and never interleaves. So
+ * {@link #run} sets its inputs, runs and copies its outputs with no other thread's input or
+ * result in between, and {@link #output} returns the shape, type and bytes of one result. A
+ * sequence of separate calls (set inputs, submit, await, read outputs) is not one operation: a
+ * caller that spreads one across threads, or shares the session while composing one, must
+ * serialize the sequence itself or use {@link #run}. {@link #reportJson()}, {@link #isClosed()}
+ * and {@link #close()} do not take ownership; {@link #close()} stays non-blocking, and a close
+ * between two steps of a sequence makes the next step throw {@link NpuException.Code#CLOSED}.
+ * Different sessions are independent.
  *
  * <p>Lifetime: every call holds the session open for its duration, so a concurrent
  * {@link #close()} cannot release it underneath the call; that close throws
@@ -34,6 +49,8 @@ public final class NpuSession implements AutoCloseable {
     private final NativeBridge bridge;
     private final FunctionSignature signature;
     private final HandleGuard guard;
+    /** The session's single owner (review finding R4); reentrant so that run can own its steps. */
+    private final ReentrantLock owner = new ReentrantLock();
 
     NpuSession(NpuModel model, FunctionSignature signature, MemorySegment handle) {
         this.model = model;
@@ -50,7 +67,7 @@ public final class NpuSession implements AutoCloseable {
     public void setInput(String name, Tensor tensor) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(tensor, "tensor");
-        guard.run(session -> {
+        ownedRun("set input " + name, () -> guard.run(session -> {
             try (Arena arena = Arena.ofConfined()) {
                 long[] shape = tensor.shape();
                 if (shape.length > NativeBridge.MAX_RANK) {
@@ -67,12 +84,13 @@ public final class NpuSession implements AutoCloseable {
                 bridge.check(bridge.sessionSetInput(session, arena.allocateFrom(name), tensor.type().code(),
                         shape.length, dims, data, bytes.length), "set input " + name);
             }
-        });
+        }));
     }
 
     /** Starts one run. Every input must be set. */
     public void submit() {
-        guard.run(session -> bridge.check(bridge.sessionSubmit(session), "submit " + signature.name()));
+        ownedRun("submit " + signature.name(),
+                () -> guard.run(session -> bridge.check(bridge.sessionSubmit(session), "submit " + signature.name())));
     }
 
     /** Waits for the submitted run. Throws {@link NpuException.Code#EXECUTION_FAILED} if it failed. */
@@ -86,23 +104,27 @@ public final class NpuSession implements AutoCloseable {
      * Waits up to {@code timeout} (null waits indefinitely). Returns true when the run completed,
      * false when it is still pending. A failed run throws
      * {@link NpuException.Code#EXECUTION_FAILED}; with nothing pending, {@link NpuException.Code#STATE};
-     * with another thread already waiting, {@link NpuException.Code#BUSY}.
+     * with another thread already waiting or owning the session, {@link NpuException.Code#BUSY}. A
+     * wait that times out gives up ownership, so another thread may wait next.
      */
     public boolean await(Duration timeout) {
         long millis = timeout == null ? -1 : Math.max(0, timeout.toMillis());
-        return guard.call(session -> {
+        return owned("await " + signature.name(), () -> guard.call(session -> {
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment completed = arena.allocate(JAVA_INT);
                 bridge.check(bridge.sessionAwait(session, millis, completed), "await " + signature.name());
                 return completed.get(JAVA_INT, 0) == 1;
             }
-        });
+        }));
     }
 
-    /** Copies one output of the last completed run. */
+    /**
+     * Copies one output of the last completed run. Its shape, type and bytes come from the same
+     * result: no run can complete on this session while the call owns it.
+     */
     public Tensor output(String name) {
         Objects.requireNonNull(name, "name");
-        return guard.call(session -> {
+        return owned("read output " + name, () -> guard.call(session -> {
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment cName = arena.allocateFrom(name);
                 MemorySegment type = arena.allocate(JAVA_INT);
@@ -129,19 +151,25 @@ public final class NpuSession implements AutoCloseable {
                 byte[] bytes = scratch.asSlice(0, size).toArray(JAVA_BYTE);
                 return Tensor.adopt(ScalarType.fromCode(type.get(JAVA_INT, 0)), shape, bytes);
             }
-        });
+        }));
     }
 
-    /** Sets every input, runs once, waits, and copies every output in signature order. */
+    /**
+     * Sets every input, runs once, waits, and copies every output in signature order, owning the
+     * session throughout: the outputs are those of this call's inputs.
+     */
     public Map<String, Tensor> run(Map<String, Tensor> inputs) {
-        inputs.forEach(this::setInput);
-        submit();
-        await();
-        Map<String, Tensor> outputs = new LinkedHashMap<>();
-        for (TensorSpec spec : signature.outputs()) {
-            outputs.put(spec.name(), output(spec.name()));
-        }
-        return outputs;
+        Objects.requireNonNull(inputs, "inputs");
+        return owned("run " + signature.name(), () -> {
+            inputs.forEach(this::setInput);
+            submit();
+            await();
+            Map<String, Tensor> outputs = new LinkedHashMap<>();
+            for (TensorSpec spec : signature.outputs()) {
+                outputs.put(spec.name(), output(spec.name()));
+            }
+            return outputs;
+        });
     }
 
     /** The bridge's per-value layout and copy record for the last completed run. */
@@ -155,6 +183,29 @@ public final class NpuSession implements AutoCloseable {
 
     public boolean isClosed() {
         return guard.isClosed();
+    }
+
+    /** Runs body as the session's owner, or refuses at once: CLOSED if closed, BUSY if owned. */
+    private <T> T owned(String what, Supplier<T> body) {
+        if (!owner.tryLock()) {
+            if (guard.isClosed()) {
+                throw new NpuException(NpuException.Code.CLOSED, what + ": session " + signature.name() + " is closed");
+            }
+            throw new NpuException(NpuException.Code.BUSY, what + ": another operation on session " + signature.name()
+                    + " is in progress; a session has one owner at a time");
+        }
+        try {
+            return body.get();
+        } finally {
+            owner.unlock();
+        }
+    }
+
+    private void ownedRun(String what, Runnable body) {
+        owned(what, () -> {
+            body.run();
+            return null;
+        });
     }
 
     /**

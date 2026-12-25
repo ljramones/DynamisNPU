@@ -15,6 +15,13 @@
 //             the only place a child count falls, and a handle can be removed
 //             at most once, so a count falls exactly once per child.
 //
+// Generations never wrap (review finding R3). A slot whose last generation,
+// 2^32 - 1, is released is retired: it stays out of the free list for the
+// life of the process, so no token is ever issued twice. Retired slots count
+// against the fixed capacity; when every slot is live or retired, register
+// fails with DNPU_ERR_UNAVAILABLE. Reaching that needs about 4.3 billion
+// handle cycles per slot, so in practice capacity is the live-handle limit.
+//
 // The table holds the strong reference to each object. Removed objects are
 // returned to the caller and dropped after the lock is released.
 //
@@ -56,6 +63,7 @@ final class HandleTable: @unchecked Sendable {
     private var freeList: [Int] = []
     private var capacity: Int
     private var firstGeneration: UInt32
+    private var retiredCount = 0
 
     /// The production table uses the defaults. A smaller capacity or a later
     /// first generation exists so tests can reach exhaustion and the last
@@ -100,7 +108,9 @@ final class HandleTable: @unchecked Sendable {
                 index = reused
             } else {
                 guard slots.count < capacity else {
-                    throw BridgeError(Status.unavailable, "handle table is full (\(capacity) live handles)")
+                    throw BridgeError(Status.unavailable, retiredCount == 0
+                        ? "handle table is full (\(capacity) live handles)"
+                        : "handle table is exhausted: \(slots.count - retiredCount) live handles and \(retiredCount) slots retired after their last generation, of \(capacity)")
                 }
                 slots.append(Slot(generation: firstGeneration))
                 index = slots.count - 1
@@ -169,11 +179,16 @@ final class HandleTable: @unchecked Sendable {
             slots[index].parent = nil
             slots[index].leases = 0
             slots[index].children = 0
-            slots[index].generation = slots[index].generation &+ 1
-            if slots[index].generation == 0 {
-                slots[index].generation = 1
+            if slots[index].generation == UInt32.max {
+                // R3: the slot has issued its last generation. Retire it for
+                // good: it never returns to the free list, so no token it
+                // issued can ever name another object.
+                slots[index].retired = true
+                retiredCount += 1
+            } else {
+                slots[index].generation += 1
+                freeList.append(index)
             }
-            freeList.append(index)
             return object
         }
     }

@@ -128,6 +128,12 @@ final class SessionBox: @unchecked Sendable {
     var completion: (outputs: [String: NDArray], failure: String?)?
     var completedRuns = 0
     var failedRuns = 0
+    /// Counts result publications: every completed await, success or
+    /// failure, replaces the outputs and increments it (review finding R4).
+    /// A read whose copy finishes after a newer result was published is
+    /// charged here, never to the newer result's record.
+    var resultSerial = 0
+    var replacedResultCopies = 0
 
     init(model: ModelBox, functionName: String, function: any FunctionBackend) {
         self.model = model
@@ -500,6 +506,7 @@ public func dnpu_session_await(_ handle: UnsafeMutableRawPointer?, _ timeoutMs: 
                 session.state = .idle
                 let completion = session.completion
                 session.completion = nil
+                session.resultSerial += 1
                 session.outputs = [:]
                 session.outputRecords = [:]
                 if let failure = completion?.failure {
@@ -567,12 +574,16 @@ public func dnpu_session_read_output(_ handle: UnsafeMutableRawPointer?, _ name:
         let name = try string(name, "output name")
         return try registry.withLease(UInt(handle: handle), .session, as: SessionBox.self) { session in
             TestHook.reach(.readOutputBegin)
-            let (array, record): (NDArray, ValueRecord) = try session.lock.withLock {
+            // One snapshot under the session lock: the array, its record and
+            // the result it belongs to. The copy below reads that array, which
+            // the snapshot keeps alive, so it yields exactly one result even
+            // if a newer one is published meanwhile.
+            let (array, record, serial): (NDArray, ValueRecord, Int) = try session.lock.withLock {
                 guard session.isIdle else { throw BridgeError(Status.busy, "a run is pending") }
                 guard let array = session.outputs[name], let record = session.outputRecords[name] else {
                     throw BridgeError(Status.notFound, "no output '\(name)' from a completed run")
                 }
-                return (array, record)
+                return (array, record, session.resultSerial)
             }
             guard let plan = record.plan else {
                 throw BridgeError(Status.unsupported, "output '\(name)' has a type or layout ABI 2 cannot transfer")
@@ -589,7 +600,15 @@ public func dnpu_session_read_output(_ handle: UnsafeMutableRawPointer?, _ name:
                 try Layout.copyOut(from: storage, to: destination, capacity: limit, plan)
             }
             TestHook.reach(.readOutputBeforeAccount)
-            session.lock.withLock { session.outputRecords[name]?.copies += 1 }
+            session.lock.withLock {
+                if session.resultSerial == serial {
+                    session.outputRecords[name]?.copies += 1
+                } else {
+                    // R4: the result this copy came from has been replaced;
+                    // never charge the copy to the newer result.
+                    session.replacedResultCopies += 1
+                }
+            }
             return Status.ok
         }
     }
@@ -605,6 +624,8 @@ public func dnpu_session_report(_ handle: UnsafeMutableRawPointer?, _ buffer: Un
                     "function": session.functionName,
                     "completed_runs": session.completedRuns,
                     "failed_runs": session.failedRuns,
+                    "result_serial": session.resultSerial,
+                    "copies_of_replaced_results": session.replacedResultCopies,
                     "inputs": session.inputRecords.mapValues { $0.json },
                     "outputs": session.outputRecords.mapValues { $0.json },
                     "ownership": [

@@ -31,9 +31,10 @@ The feature bits, in `dnpu_negotiate`, are: status-on-every-call, generation-han
   - A successful removal:
     1. runs the caller's check under the table lock (for a session: no unobserved run);
     2. decrements the parent once;
-    3. bumps the generation;
-    4. frees the slot.
+    3. bumps the generation and frees the slot, or, if the slot has issued its last generation (2^32 − 1), retires it (review R3);
+    4. never returns a retired slot to the free list, so a token is never issued twice.
   - The object is returned and dropped after the lock is released, so deinitializers never run under it.
+- **Exhaustion:** retired slots count against the fixed capacity of 2^20 slots. When every slot is live or retired, opening a model or session is `UNAVAILABLE`, with a message giving the live and retired counts. Retirement needs about 4.3 billion cycles of one slot, so in practice capacity is the live-handle limit.
 - **Lock order** is table, then object (session) lock. No path takes the table lock while holding an object lock.
 - **Session creation** holds a lease on the model. It registers the session and raises the model's child count in one step under the table lock, so a model cannot be released during creation.
 - **Submitted runs:**
@@ -59,6 +60,23 @@ The feature bits, in `dnpu_negotiate`, are: status-on-every-call, generation-han
 
 N1 adds one case: `close()` is `BUSY` while another thread is inside a call on the same object, including a blocked `await()`.
 
+### Result consistency and session ownership (review R4)
+
+The rule is one owner per session at a time, and it costs no ABI change.
+
+- **Native, per call:**
+  - `dnpu_session_read_output` snapshots the output array, its record and a result serial under the session lock. It copies from that snapshot, which keeps the array alive, and then charges the copy to the record only if the serial is unchanged. Otherwise it counts the copy as `copies_of_replaced_results`.
+  - Every completed await, successful or failed, publishes a result and increments `result_serial`. Both values appear in the session report.
+  - The table lock is never held across the wait, the copy or a backend call.
+- **Native, across calls:** a C caller that shares a session between threads must serialize each sequence of calls itself. The header states this. The bridge cannot make `output_descriptor` followed by `read_output` atomic, because each is a separate call. If a run completes between the two, the read copies the newer result coherently, but the descriptor the caller already holds is stale.
+- **Java:**
+  - `setInput`, `submit`, `await`, `output` and `run` each own the session while they run. The owner is a reentrant lock taken with `tryLock`.
+  - A call from another thread meanwhile is refused with `BUSY` immediately, never queued. A closed session gives `CLOSED`.
+  - So `output` gets its descriptor and bytes from one result, and `run` returns the outputs of its own inputs.
+  - `reportJson`, `isClosed` and `close` do not take ownership, so `close` stays non-blocking. A timed-out `await` gives up ownership.
+  - A second waiter is still `BUSY`. Different sessions are independent.
+- **Rejected alternative:** a new export, a descriptor-plus-read call or a result generation token, would make the C sequence atomic. It would extend ABI 2 for a guarantee the Java layer already gives.
+
 ## 3. Validation before any write (F2, F7)
 
 `dnpu_session_set_input` checks, in order:
@@ -79,7 +97,14 @@ Only then does it allocate. After allocating it checks that the array is not int
 - the stride count;
 - no negative strides;
 - no zero stride on a written dimension of extent above 1;
-- a checked maximum offset and extent.
+- a checked maximum offset and extent;
+- a proof that no two elements share an offset (review R5):
+  - Ignore unit dimensions and sort the rest by stride.
+  - Each stride must exceed the largest offset reachable with the smaller strides, the checked sum of `(extent − 1) × stride`.
+  - Dense, padded, transposed and permuted layouts pass.
+  - Shape `[2,2]` with strides `[1,1]` (offsets 0, 1, 1, 2) is refused, as is any layout the rule cannot prove, before anything is written.
+  - The rule is conservative: `[2,3]` with strides `[3,2]` has distinct offsets (0, 2, 4, 3, 5, 7) but is refused. Core AI's dense and padded allocations never produce such interleavings.
+  - Layouts that are only read (outputs) may overlap. Reading one stored value into several elements is harmless, so they get only the sign, span and fit checks.
 
 Finally the copy checks the extent against the storage the array actually allocated (`mutableRawView().mutableBytes`), and bounds-checks each element.
 

@@ -32,6 +32,10 @@
  *     a generation. A released handle stays invalid when its slot is reused,
  *     so a stale handle is reported as DNPU_ERR_STATE and is never resolved to
  *     a newer object. A handle of the wrong kind is DNPU_ERR_INVALID_ARGUMENT.
+ *   - Generations never wrap, so no token is ever issued twice in a process.
+ *     A slot released at its last generation is retired permanently. When
+ *     every slot of the fixed table is live or retired, opening a model or
+ *     session fails with DNPU_ERR_UNAVAILABLE.
  *   - Every call on a handle holds a lease on it for the call's duration,
  *     including a blocking dnpu_session_await. Release succeeds only when no
  *     lease is held, so a handle is never released under a running call.
@@ -55,7 +59,15 @@
  *     call that receives it.
  *   - Inputs are validated completely before any byte is written: type, rank,
  *     shape, checked element and byte counts, the absence of an interleaved
- *     layout, and the strided extent against the allocation's storage size.
+ *     layout, the strided extent against the allocation's storage size, and
+ *     that no two elements of the storage layout can share an offset.
+ *   - That last check is a conservative proof: ignoring unit dimensions and
+ *     taking dimensions in increasing stride order, each stride must exceed
+ *     the largest offset the smaller strides reach. Dense, padded, transposed
+ *     and permuted layouts pass. A layout it cannot prove, including some
+ *     whose offsets are in fact distinct, is refused with
+ *     DNPU_ERR_UNSUPPORTED and nothing is written. Output layouts are only
+ *     read, so they need not pass it.
  *
  * Placement
  *   - A compute policy is a request. Only cpu-only is enforceable on Core AI.
@@ -66,9 +78,22 @@
  *     the observed placement, which is "unknown": the bridge has no evidence.
  *
  * Threads
- *   - All calls are thread-safe. dnpu_model_open and a negative-timeout
- *     dnpu_session_await block the calling thread. Do not call them from a
- *     Swift concurrency executor thread.
+ *   - Every call is thread-safe and individually consistent: it never reads
+ *     or writes a released handle, and each dnpu_session_read_output copies
+ *     the bytes of exactly one result and is counted against that result
+ *     (a copy finished after a newer result was published is reported as
+ *     copies_of_replaced_results, never charged to the newer one).
+ *   - A sequence of calls on one session is not atomic. Between
+ *     dnpu_session_output_descriptor and dnpu_session_read_output, or between
+ *     setting inputs and submitting, another thread may complete a run or
+ *     replace an input on the same session. A caller that shares a session
+ *     between threads must serialize each such sequence itself (one owner at
+ *     a time), or the descriptor and the bytes may describe different
+ *     results. The bridge cannot detect this across calls. Separate sessions
+ *     need no coordination. The Java API serializes for its callers.
+ *   - dnpu_model_open and a negative-timeout dnpu_session_await block the
+ *     calling thread. Do not call them from a Swift concurrency executor
+ *     thread.
  */
 #ifndef DYNAMIS_NPU_H
 #define DYNAMIS_NPU_H
