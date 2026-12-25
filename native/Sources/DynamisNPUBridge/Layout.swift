@@ -4,8 +4,20 @@
 // and a layout is validated completely (stride count, sign, maximum offset
 // within the storage, and for a layout that will be written, a proof that no
 // two elements share storage) before any byte is written. A violation is a
-// typed BridgeError; nothing here traps on caller input. Strides are in
-// elements, as Core AI reports them.
+// typed BridgeError; nothing here traps on caller input.
+//
+// Stride units (N2.1). Core AI reports strides in elements. `plan` converts
+// them to byte strides exactly once, with checked multiplication, and every
+// later computation (extent, overlap proof, the copy walk) uses the byte
+// strides. Parameters and fields say which unit they hold: `elementStrides`
+// are platform values kept for reports, `byteStrides` are the contract's.
+// A unit or empty dimension never moves the offset, so its stride is not
+// converted (an arbitrary value there must not overflow) and walks as 0.
+//
+// Extent (N2.1). For a nonempty view the exclusive end of the addressed bytes
+// is byteOffset + elementSize + sum over dimensions of (extent - 1) * byteStride,
+// all checked. The dense payload size, elementCount * elementSize, is computed
+// and checked independently. An empty view addresses nothing.
 //
 // Writable layouts (review finding R5). Distinct elements must land on
 // distinct offsets, or one input value would silently overwrite another. The
@@ -40,12 +52,19 @@ enum Checked {
 
 struct LayoutPlan: Equatable {
     let shape: [Int]
-    let strides: [Int]
+    /// The platform's strides, in elements, as given. Reports only; never walked.
+    let elementStrides: [Int]
+    /// The contract's strides, in bytes: the one conversion from `elementStrides`.
+    /// Unit and empty dimensions hold 0.
+    let byteStrides: [Int]
+    /// Byte offset of element (0, ..., 0) in the storage. Core AI storage starts at 0.
+    let byteOffset: Int
     let elementSize: Int
     let elementCount: Int
     /// Bytes of the contiguous row-major form: elementCount * elementSize.
     let denseBytes: Int
-    /// Bytes from the first to one past the last addressed element.
+    /// Exclusive end of the addressed bytes: byteOffset + elementSize + sum((extent - 1) * byteStride),
+    /// or 0 for an empty view.
     let extentBytes: Int
     let rowMajor: Bool
 }
@@ -64,67 +83,84 @@ enum Layout {
         return count
     }
 
-    static func isRowMajor(shape: [Int], strides: [Int]) -> Bool {
-        guard shape.count == strides.count else { return false }
-        var expected = 1
+    /// Whether the byte strides describe the contiguous row-major form (unit dimensions ignored).
+    static func isRowMajor(shape: [Int], byteStrides: [Int], elementSize: Int, byteOffset: Int = 0) -> Bool {
+        guard shape.count == byteStrides.count, byteOffset == 0 else { return false }
+        var expected = elementSize
         for d in stride(from: shape.count - 1, through: 0, by: -1) {
-            if shape[d] != 1 && strides[d] != expected { return false }
-            let (next, overflow) = expected.multipliedReportingOverflow(by: shape[d])
+            if shape[d] > 1 && byteStrides[d] != expected { return false }
+            let (next, overflow) = expected.multipliedReportingOverflow(by: max(shape[d], 1))
             if overflow { return false }
             expected = next
         }
         return true
     }
 
-    /// Validates a strided layout and computes its sizes. `forWriting` also
-    /// requires a proof that distinct elements occupy distinct offsets (see
-    /// the file comment); zero strides on non-unit dimensions are the
-    /// simplest case it refuses.
-    static func plan(shape: [Int], strides: [Int], elementSize: Int, forWriting: Bool) throws -> LayoutPlan {
+    /// Validates a strided layout and computes its sizes. Strides arrive in elements, as Core AI
+    /// reports them, and are converted to bytes here, once. `forWriting` also requires a proof
+    /// that distinct elements occupy distinct bytes (see the file comment); zero strides on
+    /// non-unit dimensions are the simplest case it refuses.
+    static func plan(shape: [Int], elementStrides: [Int], elementSize: Int, forWriting: Bool,
+                     byteOffset: Int = 0) throws -> LayoutPlan {
         guard elementSize > 0 else { throw BridgeError(Status.unsupported, "element size \(elementSize)") }
-        guard strides.count == shape.count else {
-            throw BridgeError(Status.unsupported, "layout has \(strides.count) strides for rank \(shape.count)")
+        guard elementStrides.count == shape.count else {
+            throw BridgeError(Status.unsupported, "layout has \(elementStrides.count) strides for rank \(shape.count)")
+        }
+        guard byteOffset >= 0 else { throw BridgeError(Status.unsupported, "negative byte offset \(byteOffset)") }
+        guard byteOffset % elementSize == 0 else {
+            throw BridgeError(Status.unsupported, "byte offset \(byteOffset) is not a multiple of the element size \(elementSize)")
         }
         let count = try elementCount(shape, allowZero: !forWriting)
         let dense = try Checked.multiply(count, elementSize, "byte count of shape \(shape)")
-        var maxOffset = 0
+        var byteStrides = [Int](repeating: 0, count: shape.count)
         for d in 0..<shape.count {
-            guard strides[d] >= 0 else {
-                throw BridgeError(Status.unsupported, "negative stride \(strides[d]) in dimension \(d)")
+            guard elementStrides[d] >= 0 else {
+                throw BridgeError(Status.unsupported, "negative stride \(elementStrides[d]) in dimension \(d)")
             }
-            if forWriting && strides[d] == 0 && shape[d] > 1 {
-                throw BridgeError(Status.unsupported, "zero stride in dimension \(d) of extent \(shape[d]) aliases input elements")
+            if forWriting && elementStrides[d] == 0 && shape[d] > 1 {
+                throw BridgeError(Status.unsupported,
+                                  "zero stride in dimension \(d) of extent \(shape[d]) aliases input elements")
             }
-            guard shape[d] > 0 else { continue }
-            let span = try Checked.multiply(shape[d] - 1, strides[d], "offset span of dimension \(d)")
-            maxOffset = try Checked.add(maxOffset, span, "maximum element offset")
+            // The one conversion from platform element strides to contract byte strides.
+            if shape[d] > 1 {
+                byteStrides[d] = try Checked.multiply(elementStrides[d], elementSize, "byte stride of dimension \(d)")
+            }
+        }
+        var extent = 0
+        if count > 0 {
+            extent = try Checked.add(byteOffset, elementSize, "layout extent in bytes")
+            for d in 0..<shape.count where shape[d] > 1 {
+                let span = try Checked.multiply(shape[d] - 1, byteStrides[d], "byte span of dimension \(d)")
+                extent = try Checked.add(extent, span, "layout extent in bytes")
+            }
         }
         if forWriting {
-            try requireNonOverlapping(shape: shape, strides: strides)
+            try requireNonOverlapping(shape: shape, byteStrides: byteStrides, elementSize: elementSize)
         }
-        let extent = count == 0 ? 0 : try Checked.multiply(
-            try Checked.add(maxOffset, 1, "maximum element offset"), elementSize, "layout extent in bytes")
-        // A unit dimension's stride never moves the offset; zero it so the
-        // walk below cannot overflow on an arbitrary stride value.
-        let walk = (0..<shape.count).map { shape[$0] == 1 ? 0 : strides[$0] }
-        return LayoutPlan(shape: shape, strides: walk, elementSize: elementSize, elementCount: count,
-                          denseBytes: dense, extentBytes: extent, rowMajor: isRowMajor(shape: shape, strides: strides))
+        return LayoutPlan(shape: shape, elementStrides: elementStrides, byteStrides: byteStrides, byteOffset: byteOffset,
+                          elementSize: elementSize, elementCount: count, denseBytes: dense, extentBytes: extent,
+                          rowMajor: isRowMajor(shape: shape, byteStrides: byteStrides, elementSize: elementSize,
+                                               byteOffset: byteOffset))
     }
 
-    /// The conservative injectivity proof for a writable layout. Strides are
-    /// already known non-negative and their spans already summed without
-    /// overflow; the sums here are checked anyway.
-    static func requireNonOverlapping(shape: [Int], strides: [Int]) throws {
-        let moving = shape.indices.filter { shape[$0] > 1 }.sorted { (strides[$0], $0) < (strides[$1], $1) }
+    /// The conservative injectivity proof for a writable layout, in bytes: taking the moving
+    /// dimensions in increasing stride order, each byte stride must reach past the last byte of
+    /// the largest element the smaller strides can address (stride >= reach + elementSize). The
+    /// byte strides are multiples of the element size, so this is the element rule
+    /// stride > reach expressed once in the contract's unit.
+    static func requireNonOverlapping(shape: [Int], byteStrides: [Int], elementSize: Int) throws {
+        let moving = shape.indices.filter { shape[$0] > 1 }.sorted { (byteStrides[$0], $0) < (byteStrides[$1], $1) }
         var reach = 0
         for d in moving {
-            guard strides[d] > reach else {
+            let needed = try Checked.add(reach, elementSize, "reachable byte offset")
+            guard byteStrides[d] >= needed else {
                 throw BridgeError(Status.unsupported,
-                                  "writable layout shape \(shape) strides \(strides): distinct elements could share storage "
-                                  + "(dimension \(d) stride \(strides[d]) does not exceed offset \(reach) reachable by smaller strides)")
+                                  "writable layout shape \(shape) byte strides \(byteStrides): distinct elements could share storage "
+                                  + "(dimension \(d) stride \(byteStrides[d]) bytes does not reach past byte \(reach) "
+                                  + "addressed by smaller strides)")
             }
-            reach = try Checked.add(reach, try Checked.multiply(shape[d] - 1, strides[d], "offset span of dimension \(d)"),
-                                    "reachable element offset")
+            reach = try Checked.add(reach, try Checked.multiply(shape[d] - 1, byteStrides[d], "byte span of dimension \(d)"),
+                                    "reachable byte offset")
         }
     }
 
@@ -136,22 +172,22 @@ enum Layout {
         }
     }
 
-    /// Visits each element in row-major order with its strided element offset.
-    /// The plan must have been validated. Intermediate sums use wrapping
-    /// arithmetic; every offset passed to body is exact and within the extent.
-    static func forEachOffset(_ plan: LayoutPlan, _ body: (_ linear: Int, _ offset: Int) -> Void) {
+    /// Visits each element in row-major order with its byte offset in the storage. The plan
+    /// must have been validated. Intermediate sums use wrapping arithmetic; every offset passed
+    /// to body is exact, at least byteOffset, and ends within the extent.
+    static func forEachByteOffset(_ plan: LayoutPlan, _ body: (_ linear: Int, _ byteOffset: Int) -> Void) {
         let rank = plan.shape.count
         guard plan.elementCount > 0 else { return }
         var index = [Int](repeating: 0, count: rank)
-        var offset = 0
+        var offset = plan.byteOffset
         for linear in 0..<plan.elementCount {
             body(linear, offset)
             var d = rank - 1
             while d >= 0 {
                 index[d] += 1
-                offset = offset &+ plan.strides[d]
+                offset = offset &+ plan.byteStrides[d]
                 if index[d] < plan.shape[d] { break }
-                offset = offset &- (plan.strides[d] &* plan.shape[d])
+                offset = offset &- (plan.byteStrides[d] &* plan.shape[d])
                 index[d] = 0
                 d -= 1
             }
@@ -176,13 +212,12 @@ enum Layout {
         }
         let size = plan.elementSize
         var outOfBounds = false
-        forEachOffset(plan) { linear, offset in
-            let byte = offset * size
-            guard byte >= 0, byte + size <= storage.count else {
+        forEachByteOffset(plan) { linear, byte in
+            guard byte >= 0, byte <= storage.count - size else {
                 outOfBounds = true
                 return
             }
-            (base + byte).copyMemory(from: source + linear * size, byteCount: size)
+            (base + byte).copyMemory(from: source + linear &* size, byteCount: size)
         }
         if outOfBounds { throw BridgeError(Status.executionFailed, "internal: strided input copy left its storage") }
     }
@@ -204,13 +239,12 @@ enum Layout {
         }
         let size = plan.elementSize
         var outOfBounds = false
-        forEachOffset(plan) { linear, offset in
-            let byte = offset * size
-            guard byte >= 0, byte + size <= storage.count else {
+        forEachByteOffset(plan) { linear, byte in
+            guard byte >= 0, byte <= storage.count - size else {
                 outOfBounds = true
                 return
             }
-            (destination + linear * size).copyMemory(from: base + byte, byteCount: size)
+            (destination + linear &* size).copyMemory(from: base + byte, byteCount: size)
         }
         if outOfBounds { throw BridgeError(Status.executionFailed, "internal: strided output copy left its storage") }
     }

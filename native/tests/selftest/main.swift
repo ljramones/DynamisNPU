@@ -52,13 +52,13 @@ expect(code { _ = try Layout.elementCount([2, 0, 3]) } == Status.shapeMismatch, 
 expect((try? Layout.elementCount([2, 0, 3], allowZero: true)) == 0, "zero dimension allowed for outputs")
 expect(code { _ = try Layout.elementCount([2, -1]) } == Status.shapeMismatch, "negative dimension refused")
 expect((try? Layout.elementCount([])) == 1, "rank 0 has one element")
-expect(code { _ = try Layout.plan(shape: [1 << 31, 1 << 31], strides: [1 << 31, 1], elementSize: 4, forWriting: true) }
+expect(code { _ = try Layout.plan(shape: [1 << 31, 1 << 31], elementStrides: [1 << 31, 1], elementSize: 4, forWriting: true) }
        == Status.invalidArgument, "byte count overflow with a fitting element count: typed")
 
 // MARK: - Layout plans (F7: validated before any write)
 
 func plan(_ shape: [Int], _ strides: [Int], write: Bool = true, size: Int = 4) -> LayoutPlan? {
-    try? Layout.plan(shape: shape, strides: strides, elementSize: size, forWriting: write)
+    try? Layout.plan(shape: shape, elementStrides: strides, elementSize: size, forWriting: write)
 }
 
 if let p = plan([2, 3], [3, 1]) {
@@ -70,33 +70,84 @@ if let p = plan([2, 3], [1, 2]) {
 if let p = plan([2, 3], [4, 1]) {
     expect(!p.rowMajor && p.extentBytes == 28, "padded rows [2,3] strides [4,1]: extent 28")
 } else { expect(false, "padded plan") }
-expect(code { _ = try Layout.plan(shape: [2, 3], strides: [3, -1], elementSize: 4, forWriting: true) } == Status.unsupported,
+expect(code { _ = try Layout.plan(shape: [2, 3], elementStrides: [3, -1], elementSize: 4, forWriting: true) } == Status.unsupported,
        "negative stride refused")
-expect(code { _ = try Layout.plan(shape: [2, 3], strides: [0, 1], elementSize: 4, forWriting: true) } == Status.unsupported,
+expect(code { _ = try Layout.plan(shape: [2, 3], elementStrides: [0, 1], elementSize: 4, forWriting: true) } == Status.unsupported,
        "zero stride on a written dimension refused (aliasing)")
 expect(plan([2, 3], [0, 1], write: false) != nil, "zero stride allowed when reading (broadcast)")
-expect(code { _ = try Layout.plan(shape: [2, 3], strides: [1], elementSize: 4, forWriting: true) } == Status.unsupported,
+expect(code { _ = try Layout.plan(shape: [2, 3], elementStrides: [1], elementSize: 4, forWriting: true) } == Status.unsupported,
        "stride count mismatch refused")
-expect(code { _ = try Layout.plan(shape: [3], strides: [Int.max / 2], elementSize: 4, forWriting: true) }
+expect(code { _ = try Layout.plan(shape: [3], elementStrides: [Int.max / 2], elementSize: 4, forWriting: true) }
        == Status.invalidArgument, "offset span overflow is typed")
-expect(code { _ = try Layout.plan(shape: [2], strides: [Int.max / 4], elementSize: 8, forWriting: true) }
+expect(code { _ = try Layout.plan(shape: [2], elementStrides: [Int.max / 4], elementSize: 8, forWriting: true) }
        == Status.invalidArgument, "extent overflow is typed")
 if let p = plan([1, 4], [Int.max, 1]) {
-    expect(p.strides == [0, 1] && p.extentBytes == 16, "unit dimension with a huge stride is normalised, not walked")
+    expect(p.byteStrides == [0, 4] && p.elementStrides == [Int.max, 1] && p.extentBytes == 16,
+           "unit dimension with a huge stride is not converted or walked; the platform value is kept for reports")
 } else { expect(false, "unit dimension plan") }
 if let p = plan([], []) {
     expect(p.elementCount == 1 && p.extentBytes == 4, "rank-0 plan")
 } else { expect(false, "rank-0 plan") }
 expect(code { try Layout.requireFits(plan([2, 3], [4, 1])!, storageBytes: 24, "input") } == Status.unsupported,
        "extent larger than storage refused")
-expect(code { _ = try Layout.plan(shape: [2], strides: [1], elementSize: 0, forWriting: true) } == Status.unsupported,
+expect(code { _ = try Layout.plan(shape: [2], elementStrides: [1], elementSize: 0, forWriting: true) } == Status.unsupported,
        "zero element size refused")
+
+// MARK: - N2.1: byte strides, converted once; the extent formula
+
+if let p = plan([2, 3], [3, 1]) {
+    expect(p.elementStrides == [3, 1] && p.byteStrides == [12, 4], "N2.1: element strides [3,1] of float32 are byte strides [12,4]")
+} else { expect(false, "N2.1 conversion plan") }
+if let p = plan([2, 3], [3, 1], size: 2) {
+    expect(p.byteStrides == [6, 2] && p.extentBytes == 12, "N2.1: the conversion uses the element width (16-bit: [6,2], extent 12)")
+} else { expect(false, "N2.1 16-bit plan") }
+if let p = plan([2, 3], [3, 1], size: 8) {
+    expect(p.byteStrides == [24, 8] && p.extentBytes == 48, "N2.1: 64-bit element strides [3,1] are byte strides [24,8]")
+} else { expect(false, "N2.1 64-bit plan") }
+do {
+    // extent = offset + width + sum((extent - 1) * byteStride) = 8 + 4 + 1*16 + 2*4 = 36
+    let p = try Layout.plan(shape: [2, 3], elementStrides: [4, 1], elementSize: 4, forWriting: true, byteOffset: 8)
+    expect(p.extentBytes == 36 && p.denseBytes == 24 && !p.rowMajor,
+           "N2.1: extent formula with a byte offset: 8 + 4 + 16 + 8 = 36; dense size 24 computed independently")
+    expect(offsets(p) == [2, 3, 4, 6, 7, 8], "N2.1: the walk starts at the byte offset")
+} catch { expect(false, "N2.1 offset plan: \(error)") }
+do {
+    let p = try Layout.plan(shape: [2, 3], elementStrides: [3, 1], elementSize: 4, forWriting: true, byteOffset: 4)
+    expect(!p.rowMajor, "N2.1: a dense layout at a nonzero offset is not taken as the row-major fast path")
+} catch { expect(false, "N2.1 offset dense plan: \(error)") }
+expect(code { _ = try Layout.plan(shape: [2], elementStrides: [1], elementSize: 4, forWriting: true, byteOffset: -4) }
+       == Status.unsupported, "N2.1: negative byte offset refused")
+if let p = plan([2, 0, 3], [3, 3, 1], write: false) {
+    expect(p.elementCount == 0 && p.denseBytes == 0 && p.extentBytes == 0, "N2.1: an empty (readable) view addresses nothing")
+    expect(offsets(p).isEmpty, "N2.1: an empty view is never walked")
+} else { expect(false, "N2.1 empty plan") }
+expect(code { _ = try Layout.plan(shape: [2, 0, 3], elementStrides: [3, 3, 1], elementSize: 4, forWriting: true) }
+       == Status.shapeMismatch, "N2.1: an empty input is refused (inputs need positive dimensions)")
+
+// N2.3: overflow is typed at every stage of the computation.
+for (shape, strides, size, offset, stage) in [
+    ([1 << 32, 1 << 32], [1, 1], 4, 0, "element count"),
+    ([1 << 31, 1 << 31], [1 << 31, 1], 4, 0, "dense byte count"),
+    ([2, 3], [Int.max / 2, 1], 4, 0, "element-to-byte stride conversion"),
+    ([4], [Int.max / 8], 4, 0, "span of one dimension (byte stride 2^62 - 4 fits, 3 x it does not)"),
+    ([2, 2, 2], [Int.max / 8, Int.max / 8, Int.max / 8], 4, 0, "sum of spans (each span fits)"),
+    // Offsets are multiples of the element size, so the overflow (not the alignment rule) is what refuses them:
+    // 2^63 - 4 + 4 overflows; 2^63 - 8 + 4 fits and the span of 8 then overflows.
+    ([2], [1], 4, Int.max - 3, "offset plus element width"),
+    ([3], [1], 4, Int.max - 7, "offset plus span"),
+] as [([Int], [Int], Int, Int, String)] {
+    let status = code {
+        _ = try Layout.plan(shape: shape, elementStrides: strides, elementSize: size, forWriting: false, byteOffset: offset)
+    }
+    expect(status == Status.invalidArgument, "N2.3: overflow in the \(stage) is typed (INVALID_ARGUMENT)")
+}
 
 // MARK: - Strided copies
 
+/// Element offsets of the production walk: its byte offsets divided by the element size.
 func offsets(_ p: LayoutPlan) -> [Int] {
     var out: [Int] = []
-    Layout.forEachOffset(p) { _, offset in out.append(offset) }
+    Layout.forEachByteOffset(p) { _, byte in out.append(byte / p.elementSize) }
     return out
 }
 expect(offsets(plan([2, 3], [1, 2])!) == [0, 2, 4, 1, 3, 5], "transposed walk visits [0,2,4,1,3,5]")
@@ -160,7 +211,7 @@ func writeAttempt(_ shape: [Int], _ strides: [Int], storageElements: Int) -> (In
     let source: [UInt32] = (0..<count).map { UInt32(0x1000_0000 + $0) }
     var storage = [UInt32](repeating: sentinel, count: storageElements)
     let status = code {
-        let p = try Layout.plan(shape: shape, strides: strides, elementSize: 4, forWriting: true)
+        let p = try Layout.plan(shape: shape, elementStrides: strides, elementSize: 4, forWriting: true)
         try storage.withUnsafeMutableBytes { s in
             try source.withUnsafeBytes { src in
                 try Layout.copyIn(from: src.baseAddress!, sourceBytes: count * 4, to: s, p)
@@ -195,7 +246,7 @@ for (shape, strides, what) in [([2, 2], [1, 1], "[2,2] strides [1,1]: offsets 0,
     expect(status == Status.unsupported && storage.allSatisfy { $0 == sentinel },
            "R5: writable layout refused before any write, sentinels intact: \(what)")
 }
-expect(message { _ = try Layout.plan(shape: [2, 2], strides: [1, 1], elementSize: 4, forWriting: true) }
+expect(message { _ = try Layout.plan(shape: [2, 2], elementStrides: [1, 1], elementSize: 4, forWriting: true) }
        .contains("could share storage"), "R5: the refusal says why")
 expect(plan([2, 2], [1, 1], write: false) != nil, "R5: an overlapping layout stays readable (reading an element twice is harmless)")
 do {
@@ -333,6 +384,58 @@ expect(guarded { throw BridgeError(Status.busy, "x") } == Status.busy && lastSta
 expect(String(cString: lastErrorMessage()) == "x", "message recorded on this thread")
 expect(guarded { Status.ok } == Status.ok && lastStatus() == Status.ok && String(cString: lastErrorMessage()).isEmpty,
        "success clears status and message")
+
+// MARK: - N2 carryover 1: the layout rule cases shared with the Java boundary
+
+/// Runs src/test/resources/n2/layout-cases.tsv (the path is the first argument) through
+/// Layout.plan and Layout.requireFits, the native side of the rule. LayoutRuleConsistencyTest
+/// runs the same rows through TensorView. A missing table is a failure, never a skip.
+func sharedLayoutCases(_ path: String?) {
+    guard let path, let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+        expect(false, "N2 shared layout cases: table not given or unreadable (\(path ?? "no argument"))")
+        return
+    }
+    let names: [String: Int32] = ["OK": Status.ok, "INVALID_ARGUMENT": Status.invalidArgument,
+                                  "UNSUPPORTED": Status.unsupported, "SHAPE_MISMATCH": Status.shapeMismatch]
+    func ints(_ field: String) -> [Int] { field == "-" ? [] : field.split(separator: ",").map { Int($0)! } }
+    var rows = 0
+    for line in text.split(separator: "\n", omittingEmptySubsequences: true) where !line.hasPrefix("#") {
+        let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        guard f.count == 9, let width = Int(f[3]), let offset = Int(f[4]), let expected = names[f[8]] else {
+            expect(false, "N2 shared layout cases: malformed row \(line)")
+            continue
+        }
+        rows += 1
+        let shape = ints(f[1]), strides = ints(f[2]), write = f[5] == "write"
+        // The storage size, computed here with its own overflow checks (not by Layout).
+        var extent = 0
+        var overflow = false
+        if shape.allSatisfy({ $0 > 0 }) && shape.count == strides.count {
+            var e = offset.addingReportingOverflow(width)
+            overflow = overflow || e.overflow
+            for (n, st) in zip(shape, strides) where n > 1 {
+                let b = st.multipliedReportingOverflow(by: width)
+                let span = (n - 1).multipliedReportingOverflow(by: b.partialValue)
+                e = e.partialValue.addingReportingOverflow(span.partialValue)
+                overflow = overflow || b.overflow || span.overflow || e.overflow
+            }
+            extent = e.partialValue
+        }
+        let storage: Int = switch f[6] {
+        case "extent": overflow ? 64 : extent
+        case "short": overflow ? 64 : extent - 1
+        default: Int(f[6])!
+        }
+        let status = code {
+            let p = try Layout.plan(shape: shape, elementStrides: strides, elementSize: width, forWriting: write,
+                                    byteOffset: offset)
+            try Layout.requireFits(p, storageBytes: storage, "case")
+        }
+        expect(status == expected, "N2 shared layout case \(f[0]) (\(f[5])): native \(f[8]), got status \(status)")
+    }
+    expect(rows >= 30, "N2 shared layout cases: \(rows) rows read")
+}
+sharedLayoutCases(CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : nil)
 
 print("# bridge_selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

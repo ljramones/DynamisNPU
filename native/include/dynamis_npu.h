@@ -68,6 +68,23 @@
  *     whose offsets are in fact distinct, is refused with
  *     DNPU_ERR_UNSUPPORTED and nothing is written. Output layouts are only
  *     read, so they need not pass it.
+ *   - Stride units (N2). Core AI reports strides in elements. The bridge
+ *     converts them to byte strides once, with checked arithmetic, and
+ *     computes the extent as width + sum((extent - 1) * byte stride) over
+ *     dimensions of extent above 1, and the dense size independently. The
+ *     session report keeps the platform values as native_strides_elements and
+ *     adds native_strides_bytes, native_byte_offset, layout_extent_bytes,
+ *     native_storage_bytes, bytes_copied and storage_owner per value, and
+ *     input_writes, input_bytes_copied, output_reads, output_bytes_copied and
+ *     bytes_copied_from_replaced_results per session. The added keys are
+ *     informational; no ABI 2 key changed meaning.
+ *   - A direct C caller must provide: a data pointer to byte_count readable
+ *     bytes of contiguous row-major elements in the platform's byte order
+ *     (any alignment; the bridge copies bytes) for dnpu_session_set_input; a
+ *     destination of at least the described byte count, writable and not
+ *     overlapping any memory the call reads, for dnpu_session_read_output;
+ *     and memory that stays valid and unchanged for the duration of the call.
+ *     The bridge reads or writes caller memory only during the call.
  *
  * Placement
  *   - A compute policy is a request. Only cpu-only is enforceable on Core AI.

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.LongAdder;
 import org.dynamisengine.npu.internal.Json;
 
 /**
@@ -103,6 +104,13 @@ final class NativeBridge {
     private final MethodHandle sessionReadOutput;
     private final MethodHandle sessionReport;
     private final MethodHandle sessionRelease;
+    /**
+     * Calls made into the transfer entry points (N2.3): tests compare them before and after a
+     * refusal to show which side refused. Counting only; no behaviour depends on them.
+     */
+    private final LongAdder setInputCalls = new LongAdder();
+    private final LongAdder outputDescriptorCalls = new LongAdder();
+    private final LongAdder readOutputCalls = new LongAdder();
 
     private static final class Holder {
         private static final NativeBridge INSTANCE;
@@ -533,11 +541,17 @@ final class NativeBridge {
 
     int sessionSetInput(MemorySegment session, MemorySegment name, int type, int rank, MemorySegment shape,
                         MemorySegment data, long byteCount) {
+        setInputCalls.increment();
         try {
             return (int) sessionSetInput.invokeExact(session, name, type, rank, shape, data, byteCount);
         } catch (Throwable t) {
             throw rethrow(t);
         }
+    }
+
+    /** {set_input, output_descriptor, read_output} calls made through this bridge so far. */
+    long[] transferCalls() {
+        return new long[] {setInputCalls.sum(), outputDescriptorCalls.sum(), readOutputCalls.sum()};
     }
 
     int sessionSubmit(MemorySegment session) {
@@ -558,6 +572,7 @@ final class NativeBridge {
 
     int sessionOutputDescriptor(MemorySegment session, MemorySegment name, MemorySegment type, MemorySegment rank,
                                 MemorySegment shape, int maxRank, MemorySegment byteCount) {
+        outputDescriptorCalls.increment();
         try {
             return (int) sessionOutputDescriptor.invokeExact(session, name, type, rank, shape, maxRank, byteCount);
         } catch (Throwable t) {
@@ -566,6 +581,7 @@ final class NativeBridge {
     }
 
     int sessionReadOutput(MemorySegment session, MemorySegment name, MemorySegment destination, long capacity) {
+        readOutputCalls.increment();
         try {
             return (int) sessionReadOutput.invokeExact(session, name, destination, capacity);
         } catch (Throwable t) {

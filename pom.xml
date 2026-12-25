@@ -40,6 +40,9 @@
         -->
         <dynamisnpu.excluded.groups>test-hooks</dynamisnpu.excluded.groups>
         <dynamisnpu.skip.fixture-abi-check>${skipTests}</dynamisnpu.skip.fixture-abi-check>
+        <!-- N2: test-hook observation of real Core AI storage needs model calls; the offline profile skips it. -->
+        <dynamisnpu.skip.testhooks-model-call>${skipTests}</dynamisnpu.skip.testhooks-model-call>
+        <dynamisnpu.n2.fixture.dir>${project.basedir}/fixtures/n2-transport/generated</dynamisnpu.n2.fixture.dir>
         <skipTests>false</skipTests>
     </properties>
 
@@ -106,6 +109,8 @@
                         <dynamisnpu.native.library.production>${dynamisnpu.native.library}</dynamisnpu.native.library.production>
                         <dynamisnpu.neural-engine>${dynamisnpu.neural-engine}</dynamisnpu.neural-engine>
                         <dynamisnpu.bridge.expected>${dynamisnpu.bridge.expected}</dynamisnpu.bridge.expected>
+                        <dynamisnpu.n2.fixture.dir>${dynamisnpu.n2.fixture.dir}</dynamisnpu.n2.fixture.dir>
+                        <dynamisnpu.n2.evidence>${project.build.directory}/n2-evidence</dynamisnpu.n2.evidence>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
@@ -131,6 +136,7 @@
             <properties>
                 <dynamisnpu.excluded.groups>test-hooks,model-call</dynamisnpu.excluded.groups>
                 <dynamisnpu.skip.fixture-abi-check>true</dynamisnpu.skip.fixture-abi-check>
+                <dynamisnpu.skip.testhooks-model-call>true</dynamisnpu.skip.testhooks-model-call>
             </properties>
         </profile>
         <profile>
@@ -161,6 +167,24 @@
                                     <groups>test-hooks</groups>
                                     <excludedGroups>model-call</excludedGroups>
                                     <reportNameSuffix>test-hooks</reportNameSuffix>
+                                    <systemPropertyVariables>
+                                        <dynamisnpu.native.library>${dynamisnpu.native.testhooks}</dynamisnpu.native.library>
+                                        <dynamisnpu.test-hooks.allowed>true</dynamisnpu.test-hooks.allowed>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <!-- N2: test hooks observing real Core AI storage of the fixtures (CPU-only model calls). -->
+                            <execution>
+                                <id>test-hooks-model-call</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <skipTests>${dynamisnpu.skip.testhooks-model-call}</skipTests>
+                                    <groups>test-hooks &amp; model-call</groups>
+                                    <excludedGroups>none</excludedGroups>
+                                    <reportNameSuffix>test-hooks-model-call</reportNameSuffix>
                                     <systemPropertyVariables>
                                         <dynamisnpu.native.library>${dynamisnpu.native.testhooks}</dynamisnpu.native.library>
                                         <dynamisnpu.test-hooks.allowed>true</dynamisnpu.test-hooks.allowed>
@@ -199,6 +223,10 @@
                                 <configuration>
                                     <skip>${skipTests}</skip>
                                     <executable>${dynamisnpu.native.tools}/bridge_selftest</executable>
+                                    <!-- N2: the layout rule cases shared with the Java boundary (LayoutRuleConsistencyTest). -->
+                                    <arguments>
+                                        <argument>${project.basedir}/src/test/resources/n2/layout-cases.tsv</argument>
+                                    </arguments>
                                     <outputFile>${project.build.directory}/native-reports/bridge_selftest.txt</outputFile>
                                 </configuration>
                             </execution>

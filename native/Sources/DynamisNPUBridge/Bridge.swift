@@ -104,10 +104,21 @@ struct ValueRecord {
     var rowMajor: Bool
     var copies: Int
     var plan: LayoutPlan?
+    /// N2.4: size of the NDArray's storage, which may exceed the dense payload (padding).
+    var storageBytes: Int = -1
+    /// N2.4: bytes this bridge copied for this value (input: the one copy in; output: every read).
+    var bytesCopied: Int = 0
+    /// N2.4: who allocated the native storage: "bridge" (set_input) or "runtime" (a run's result).
+    var storageOwner: String
 
     var json: [String: Any] {
+        // ABI 2 keys first, unchanged; the N2 keys are additive and informational.
         ["shape": shape, "native_strides_elements": nativeStrides, "bytes": bytes,
-         "native_layout_row_major": rowMajor, "copies": copies]
+         "native_layout_row_major": rowMajor, "copies": copies,
+         "native_strides_bytes": plan.map { $0.byteStrides } ?? NSNull(),
+         "native_byte_offset": plan.map { $0.byteOffset } ?? NSNull(),
+         "layout_extent_bytes": plan.map { $0.extentBytes } ?? NSNull(),
+         "native_storage_bytes": storageBytes, "bytes_copied": bytesCopied, "storage_owner": storageOwner]
     }
 }
 
@@ -134,6 +145,18 @@ final class SessionBox: @unchecked Sendable {
     /// charged here, never to the newer result's record.
     var resultSerial = 0
     var replacedResultCopies = 0
+    /// N2.4 session totals, kept across value replacement so a ledger can be reconciled.
+    var inputWrites = 0
+    var inputBytesCopied = 0
+    /// N2.4: every input array this bridge obtained from the provider, kept or discarded after a
+    /// refusal, and the storage bytes the provider gave it. No other native buffer is allocated on
+    /// the copy paths: copyIn and copyOut move bytes directly between caller memory and storage.
+    var inputStorageAllocations = 0
+    var inputStorageBytesAllocated = 0
+    var inputStorageAllocationsDiscarded = 0
+    var outputReads = 0
+    var outputBytesCopied = 0
+    var replacedResultBytesCopied = 0
 
     init(model: ModelBox, functionName: String, function: any FunctionBackend) {
         self.model = model
@@ -404,20 +427,38 @@ public func dnpu_session_set_input(_ handle: UnsafeMutableRawPointer?, _ name: U
             TestHook.reach(.setInputBeforeWrite)
 
             var array = spec.allocate(given)
+            let allocatedBytes = try readStorage(of: array) { $0.count }
+            var kept = false
+            session.lock.withLock {
+                session.inputStorageAllocations += 1
+                session.inputStorageBytesAllocated += allocatedBytes
+            }
+            // An array refused below is released when this call returns: the discard is counted.
+            defer {
+                if !kept { session.lock.withLock { session.inputStorageAllocationsDiscarded += 1 } }
+            }
+            try TestHook.afterInputAllocation(name: name)
             guard array.interleaveLayout == nil else {
                 throw BridgeError(Status.unsupported, "input '\(name)' storage is interleaved, which ABI 2 cannot fill")
             }
             let strides = array.strides
-            let plan = try Layout.plan(shape: given, strides: strides, elementSize: size, forWriting: true)
+            let plan = try Layout.plan(shape: given, elementStrides: strides, elementSize: size, forWriting: true)
+            var storageBytes = 0
             try writeStorage(of: &array) { storage in
+                storageBytes = storage.count
                 try Layout.copyIn(from: data, sourceBytes: expectedBytes, to: storage, plan)
+                TestHook.afterInputCopy(name: name, storage: storage, plan: plan)
             }
             let record = ValueRecord(shape: given, nativeStrides: strides, bytes: expectedBytes,
-                                     rowMajor: plan.rowMajor, copies: 1, plan: plan)
+                                     rowMajor: plan.rowMajor, copies: 1, plan: plan, storageBytes: storageBytes,
+                                     bytesCopied: expectedBytes, storageOwner: "bridge")
             try session.lock.withLock {
                 guard session.isIdle else { throw BridgeError(Status.busy, "a run is pending; wait before changing inputs") }
                 session.inputs[name] = array
                 session.inputRecords[name] = record
+                session.inputWrites += 1
+                session.inputBytesCopied += expectedBytes
+                kept = true
             }
             return Status.ok
         }
@@ -451,7 +492,7 @@ public func dnpu_session_submit(_ handle: UnsafeMutableRawPointer?) -> Int32 {
                 let done = DispatchSemaphore(value: 0)
                 session.state = .pending(done)
                 session.completion = nil
-                return (session.inputs, done)
+                return (TestHook.submittedInputs(session.inputs), done)
             }
             let function = session.function
             // The task keeps the session object and the input arrays alive until
@@ -519,11 +560,15 @@ public func dnpu_session_await(_ handle: UnsafeMutableRawPointer?, _ timeoutMs: 
                     let dims = array.shape
                     let strides = array.strides
                     let plan = elementSize(scalarCode(array.scalarType)).flatMap {
-                        try? Layout.plan(shape: dims, strides: strides, elementSize: $0, forWriting: false)
+                        try? Layout.plan(shape: dims, elementStrides: strides, elementSize: $0, forWriting: false)
                     }
+                    // A layout larger than its storage is still described as in N1 and refused by
+                    // dnpu_session_read_output (Layout.requireFits) before any byte is read.
+                    let storageBytes = (try? readStorage(of: array) { $0.count }) ?? -1
                     session.outputRecords[name] = ValueRecord(
                         shape: dims, nativeStrides: strides, bytes: plan?.denseBytes ?? -1,
-                        rowMajor: plan?.rowMajor ?? false, copies: 0, plan: plan)
+                        rowMajor: plan?.rowMajor ?? false, copies: 0, plan: plan, storageBytes: storageBytes,
+                        storageOwner: "runtime")
                 }
                 return nil
             }
@@ -598,15 +643,20 @@ public func dnpu_session_read_output(_ handle: UnsafeMutableRawPointer?, _ name:
             guard let destination else { throw BridgeError(Status.invalidArgument, "null destination") }
             try readStorage(of: array) { storage in
                 try Layout.copyOut(from: storage, to: destination, capacity: limit, plan)
+                TestHook.afterOutputCopy(name: name, storage: storage, destination: destination, plan: plan)
             }
             TestHook.reach(.readOutputBeforeAccount)
             session.lock.withLock {
+                session.outputReads += 1
+                session.outputBytesCopied += plan.denseBytes
                 if session.resultSerial == serial {
                     session.outputRecords[name]?.copies += 1
+                    session.outputRecords[name]?.bytesCopied += plan.denseBytes
                 } else {
                     // R4: the result this copy came from has been replaced;
                     // never charge the copy to the newer result.
                     session.replacedResultCopies += 1
+                    session.replacedResultBytesCopied += plan.denseBytes
                 }
             }
             return Status.ok
@@ -626,6 +676,14 @@ public func dnpu_session_report(_ handle: UnsafeMutableRawPointer?, _ buffer: Un
                     "failed_runs": session.failedRuns,
                     "result_serial": session.resultSerial,
                     "copies_of_replaced_results": session.replacedResultCopies,
+                    "bytes_copied_from_replaced_results": session.replacedResultBytesCopied,
+                    "input_writes": session.inputWrites,
+                    "input_bytes_copied": session.inputBytesCopied,
+                    "input_storage_allocations": session.inputStorageAllocations,
+                    "input_storage_bytes_allocated": session.inputStorageBytesAllocated,
+                    "input_storage_allocations_discarded": session.inputStorageAllocationsDiscarded,
+                    "output_reads": session.outputReads,
+                    "output_bytes_copied": session.outputBytesCopied,
                     "inputs": session.inputRecords.mapValues { $0.json },
                     "outputs": session.outputRecords.mapValues { $0.json },
                     "ownership": [

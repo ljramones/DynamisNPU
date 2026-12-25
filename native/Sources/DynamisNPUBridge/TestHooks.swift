@@ -14,7 +14,16 @@
 //     same shape, and y = x + w;
 //   - per-model counters of input writes (allocations by dnpu_session_set_input)
 //     and backend runs, and a one-shot native refusal of one input's next write,
-//     so a test can count writes and submissions and inject a partial failure.
+//     so a test can count writes and submissions and inject a partial failure;
+//   - N2 transport hooks (TransportHooks.swift): a spec-driven transport model
+//     whose bindings have chosen types, shapes and native strides, observation
+//     of the bytes a session's input NDArray holds, injection of output storage,
+//     and planted transfer faults that prove the byte detectors detect.
+//
+// Production keeps four call sites into this file: reach, afterInputCopy,
+// submittedInputs and afterOutputCopy. Without DNPU_TEST_HOOKS each is an empty
+// inline (submittedInputs returns its argument), so the production library
+// contains no fault code and exports no dnpu_test_* symbol.
 
 import CoreAI
 import Foundation
@@ -33,6 +42,11 @@ enum TestHookPoint: Int32, Sendable {
 
 enum TestHook {
     @inline(__always) static func reach(_ point: TestHookPoint) {}
+    @inline(__always) static func afterInputCopy(name: String, storage: UnsafeMutableRawBufferPointer, plan: LayoutPlan) {}
+    @inline(__always) static func afterInputAllocation(name: String) throws {}
+    @inline(__always) static func submittedInputs(_ inputs: [String: NDArray]) -> [String: NDArray] { inputs }
+    @inline(__always) static func afterOutputCopy(name: String, storage: UnsafeRawBufferPointer,
+                                                  destination: UnsafeMutableRawPointer, plan: LayoutPlan) {}
 }
 
 #else
@@ -61,6 +75,32 @@ enum TestHook {
         g.released.remove(point.rawValue)
         g.parked[point.rawValue, default: 1] -= 1
         g.condition.broadcast()
+    }
+
+    static func afterInputCopy(name: String, storage: UnsafeMutableRawBufferPointer, plan: LayoutPlan) {
+        if let fault = PlantedFaults.take(.input, name) { FaultPlant.applyToInput(fault, storage, plan) }
+    }
+
+    /// A planted refusal after allocation (fault kind 7): the storage just obtained is discarded.
+    static func afterInputAllocation(name: String) throws {
+        if PlantedFaults.takeRefusal(name) != nil {
+            throw BridgeError(Status.invalidArgument, "planted refusal after input '\(name)' storage was allocated")
+        }
+    }
+
+    static func submittedInputs(_ inputs: [String: NDArray]) -> [String: NDArray] {
+        guard let fault = PlantedFaults.takeBinding(.input), let a = inputs[fault.name], let b = inputs[fault.other] else {
+            return inputs
+        }
+        var swapped = inputs
+        swapped[fault.name] = b
+        swapped[fault.other] = a
+        return swapped
+    }
+
+    static func afterOutputCopy(name: String, storage: UnsafeRawBufferPointer, destination: UnsafeMutableRawPointer,
+                                plan: LayoutPlan) {
+        if let fault = PlantedFaults.take(.output, name) { FaultPlant.applyToOutput(fault, storage, destination, plan) }
     }
 }
 
@@ -154,7 +194,7 @@ final class SyntheticFunction: FunctionBackend, @unchecked Sendable {
         }
         guard let x = inputs["x"] else { throw BridgeError(Status.executionFailed, "synthetic run without x") }
         var y = NDArray(shape: x.shape, scalarType: .float32)
-        let plan = try Layout.plan(shape: x.shape, strides: x.strides, elementSize: 4, forWriting: false)
+        let plan = try Layout.plan(shape: x.shape, elementStrides: x.strides, elementSize: 4, forWriting: false)
         let dense = UnsafeMutableRawPointer.allocate(byteCount: max(1, plan.denseBytes), alignment: 16)
         defer { dense.deallocate() }
         try readStorage(of: x) { storage in
@@ -164,7 +204,7 @@ final class SyntheticFunction: FunctionBackend, @unchecked Sendable {
             guard let w = inputs["w"], w.shape == x.shape else {
                 throw BridgeError(Status.executionFailed, "synthetic run without a matching w")
             }
-            let wPlan = try Layout.plan(shape: w.shape, strides: w.strides, elementSize: 4, forWriting: false)
+            let wPlan = try Layout.plan(shape: w.shape, elementStrides: w.strides, elementSize: 4, forWriting: false)
             let wDense = UnsafeMutableRawPointer.allocate(byteCount: max(1, wPlan.denseBytes), alignment: 16)
             defer { wDense.deallocate() }
             try readStorage(of: w) { storage in
@@ -175,7 +215,7 @@ final class SyntheticFunction: FunctionBackend, @unchecked Sendable {
             let b = wDense.bindMemory(to: Float.self, capacity: n)
             for i in 0..<n { a[i] += b[i] }
         }
-        let outPlan = try Layout.plan(shape: y.shape, strides: y.strides, elementSize: 4, forWriting: true)
+        let outPlan = try Layout.plan(shape: y.shape, elementStrides: y.strides, elementSize: 4, forWriting: true)
         try writeStorage(of: &y) { storage in
             try Layout.copyIn(from: dense, sourceBytes: plan.denseBytes, to: storage, outPlan)
         }
