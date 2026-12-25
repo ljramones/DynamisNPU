@@ -10,6 +10,7 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 
 /**
@@ -30,12 +31,16 @@ final class TestHooks {
 
     static final int FLAG_FAIL_SESSION_OPEN = 2;
     static final int FLAG_FAIL_RUN = 4;
+    /** Two float32 inputs, "x" and "w", of the same shape; y = x + w. */
+    static final int FLAG_TWO_INPUTS = 8;
 
     private static final MethodHandle MODEL_OPEN;
     private static final MethodHandle ARM;
     private static final MethodHandle AWAIT_PARKED;
     private static final MethodHandle RELEASE;
     private static final MethodHandle CENSUS;
+    private static final MethodHandle COUNTERS;
+    private static final MethodHandle FAIL_NEXT_INPUT_WRITE;
 
     static {
         SymbolLookup lib = SymbolLookup.libraryLookup(NpuRuntime.libraryPath(), Arena.global());
@@ -48,6 +53,10 @@ final class TestHooks {
         RELEASE = linker.downcallHandle(lib.find("dnpu_test_release").orElseThrow(),
                 FunctionDescriptor.of(JAVA_INT, JAVA_INT));
         CENSUS = linker.downcallHandle(lib.find("dnpu_test_census").orElseThrow(),
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+        COUNTERS = linker.downcallHandle(lib.find("dnpu_test_model_counters").orElseThrow(),
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
+        FAIL_NEXT_INPUT_WRITE = linker.downcallHandle(lib.find("dnpu_test_fail_next_input_write").orElseThrow(),
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
     }
 
@@ -109,6 +118,49 @@ final class TestHooks {
             throw e;
         } catch (Throwable t) {
             throw new IllegalStateException(t);
+        }
+    }
+
+    /**
+     * {input writes, backend runs} of a synthetic model so far: native allocations by
+     * dnpu_session_set_input, and runs that reached the backend, across all its sessions.
+     */
+    static long[] counters(NpuModel model) {
+        return guardOf(model).call(handle -> {
+            try (Arena arena = Arena.ofConfined()) {
+                MemorySegment writes = arena.allocate(JAVA_LONG);
+                MemorySegment runs = arena.allocate(JAVA_LONG);
+                int status = (int) COUNTERS.invokeExact(handle, writes, runs);
+                if (status != 0) {
+                    throw new IllegalStateException("counters status " + status);
+                }
+                return new long[] {writes.get(JAVA_LONG, 0), runs.get(JAVA_LONG, 0)};
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable t) {
+                throw new IllegalStateException(t);
+            }
+        });
+    }
+
+    /** The next native write of {@code input} on this synthetic model fails with UNSUPPORTED, before writing. */
+    static void failNextInputWrite(NpuModel model, String input) {
+        guardOf(model).run(handle -> {
+            try (Arena arena = Arena.ofConfined()) {
+                MemorySegment name = arena.allocateFrom(input);
+                call(() -> (int) FAIL_NEXT_INPUT_WRITE.invokeExact(handle, name));
+            }
+        });
+    }
+
+    /** The model's handle guard, read by reflection (test-only), so a test call holds the handle open. */
+    private static HandleGuard guardOf(NpuModel model) {
+        try {
+            Field guard = NpuModel.class.getDeclaredField("guard");
+            guard.setAccessible(true);
+            return (HandleGuard) guard.get(model);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
         }
     }
 

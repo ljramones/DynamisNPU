@@ -10,7 +10,11 @@
 //     declared shape, dynamic dimensions allowed) to output "y". It allocates
 //     NDArrays but loads, specializes and runs no Core AI model, so lifecycle,
 //     validation and concurrency are exercised offline through the real
-//     exported entry points.
+//     exported entry points. With flag 8 it has two inputs, "x" and "w", of the
+//     same shape, and y = x + w;
+//   - per-model counters of input writes (allocations by dnpu_session_set_input)
+//     and backend runs, and a one-shot native refusal of one input's next write,
+//     so a test can count writes and submissions and inject a partial failure.
 
 import CoreAI
 import Foundation
@@ -63,30 +67,47 @@ enum TestHook {
 let testFlagInterleavedInput: Int32 = 1
 let testFlagFailSessionOpen: Int32 = 2
 let testFlagFailRun: Int32 = 4
+let testFlagTwoInputs: Int32 = 8
 
 final class SyntheticModel: ModelBackend, @unchecked Sendable {
     let inputShape: [Int]
     let flags: Int32
     let functionNames = ["main"]
+    let inputNames: [String]
+    private let counterLock = NSLock()
+    private var writes = 0
+    private var runs = 0
+    private var failNextWrite: Set<String> = []
 
     init(inputShape: [Int], flags: Int32) {
         self.inputShape = inputShape
         self.flags = flags
+        self.inputNames = flags & testFlagTwoInputs != 0 ? ["x", "w"] : ["x"]
     }
+
+    func countWrite() { counterLock.withLock { writes += 1 } }
+    func countRun() { counterLock.withLock { runs += 1 } }
+    func counters() -> (writes: Int, runs: Int) { counterLock.withLock { (writes, runs) } }
+    func armWriteFailure(_ name: String) { counterLock.withLock { _ = failNextWrite.insert(name) } }
+    /// True once after armWriteFailure(name): that write is then refused natively (as an interleaved layout).
+    func takeWriteFailure(_ name: String) -> Bool { counterLock.withLock { failNextWrite.remove(name) != nil } }
 
     func valueNames(_ function: String, _ kind: Int32) throws -> [String] {
         guard function == "main" else { throw BridgeError(Status.notFound, "function '\(function)' not found; have [\"main\"]") }
         switch kind {
-        case ValueKind.input: return ["x"]
+        case ValueKind.input: return inputNames
         case ValueKind.output: return ["y"]
         case ValueKind.state: return []
         default: throw BridgeError(Status.invalidArgument, "value kind \(kind) is not input (0), output (1) or state (2)")
         }
     }
 
-    func spec(interleaved: Bool) -> ValueSpec {
+    func spec(interleaved: Bool, countWrites: Bool = false) -> ValueSpec {
         ValueSpec(scalarCode: 1, shape: inputShape, interleaved: interleaved,
-                  allocate: { given in NDArray(shape: given, scalarType: .float32) })
+                  allocate: { [self] given in
+                      if countWrites { self.countWrite() }
+                      return NDArray(shape: given, scalarType: .float32)
+                  })
     }
 
     func valueSpec(_ function: String, _ kind: Int32, _ name: String) throws -> ValueSpec {
@@ -111,18 +132,23 @@ final class SyntheticModel: ModelBackend, @unchecked Sendable {
 
 final class SyntheticFunction: FunctionBackend, @unchecked Sendable {
     let model: SyntheticModel
-    let inputNames = ["x"]
+    let inputNames: [String]
     let outputNames = ["y"]
 
-    init(model: SyntheticModel) { self.model = model }
+    init(model: SyntheticModel) {
+        self.model = model
+        self.inputNames = model.inputNames
+    }
 
     func inputSpec(_ name: String) throws -> ValueSpec {
-        guard name == "x" else { throw BridgeError(Status.notFound, "main has no input '\(name)'") }
-        return model.spec(interleaved: model.flags & testFlagInterleavedInput != 0)
+        guard inputNames.contains(name) else { throw BridgeError(Status.notFound, "main has no input '\(name)'") }
+        let refuse = model.takeWriteFailure(name)
+        return model.spec(interleaved: refuse || model.flags & testFlagInterleavedInput != 0, countWrites: true)
     }
 
     func run(_ inputs: [String: NDArray]) async throws -> [String: NDArray] {
         TestHook.reach(.runBegin)
+        model.countRun()
         if model.flags & testFlagFailRun != 0 {
             throw BridgeError(Status.executionFailed, "synthetic run failure")
         }
@@ -134,6 +160,21 @@ final class SyntheticFunction: FunctionBackend, @unchecked Sendable {
         try readStorage(of: x) { storage in
             try Layout.copyOut(from: storage, to: dense, capacity: plan.denseBytes, plan)
         }
+        if inputNames.contains("w") {
+            guard let w = inputs["w"], w.shape == x.shape else {
+                throw BridgeError(Status.executionFailed, "synthetic run without a matching w")
+            }
+            let wPlan = try Layout.plan(shape: w.shape, strides: w.strides, elementSize: 4, forWriting: false)
+            let wDense = UnsafeMutableRawPointer.allocate(byteCount: max(1, wPlan.denseBytes), alignment: 16)
+            defer { wDense.deallocate() }
+            try readStorage(of: w) { storage in
+                try Layout.copyOut(from: storage, to: wDense, capacity: wPlan.denseBytes, wPlan)
+            }
+            let n = plan.denseBytes / 4
+            let a = dense.bindMemory(to: Float.self, capacity: n)
+            let b = wDense.bindMemory(to: Float.self, capacity: n)
+            for i in 0..<n { a[i] += b[i] }
+        }
         let outPlan = try Layout.plan(shape: y.shape, strides: y.strides, elementSize: 4, forWriting: true)
         try writeStorage(of: &y) { storage in
             try Layout.copyIn(from: dense, sourceBytes: plan.denseBytes, to: storage, outPlan)
@@ -143,7 +184,7 @@ final class SyntheticFunction: FunctionBackend, @unchecked Sendable {
 }
 
 /// Opens a synthetic model. input_shape may contain -1 (dynamic) dimensions.
-/// flags: 1 interleaved input, 2 failing session open, 4 failing run.
+/// flags: 1 interleaved input, 2 failing session open, 4 failing run, 8 two inputs x and w (y = x + w).
 @_cdecl("dnpu_test_model_open")
 public func dnpu_test_model_open(_ rank: Int32, _ shape: UnsafePointer<Int64>?, _ flags: Int32,
                                  _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>?) -> Int32 {
@@ -242,6 +283,44 @@ public func dnpu_test_handle_stats(_ live: UnsafeMutablePointer<Int64>?, _ lease
         leases.pointee = Int64(stats.leases)
         retired.pointee = Int64(stats.retired)
         slots.pointee = Int64(stats.slots)
+        return Status.ok
+    }
+}
+
+func syntheticModel(_ handle: UnsafeMutableRawPointer?) throws -> SyntheticModel {
+    try registry.withLease(UInt(handle: handle), .model, as: ModelBox.self) { box in
+        guard let model = box.backend as? SyntheticModel else {
+            throw BridgeError(Status.invalidArgument, "not a synthetic model")
+        }
+        return model
+    }
+}
+
+/// The synthetic model's input writes (allocations by dnpu_session_set_input) and backend runs so far.
+@_cdecl("dnpu_test_model_counters")
+public func dnpu_test_model_counters(_ model: UnsafeMutableRawPointer?, _ writes: UnsafeMutablePointer<Int64>?,
+                                     _ runs: UnsafeMutablePointer<Int64>?) -> Int32 {
+    guarded {
+        let writes = try aligned(writes, "writes pointer")
+        let runs = try aligned(runs, "runs pointer")
+        let counters = try syntheticModel(model).counters()
+        writes.pointee = Int64(counters.writes)
+        runs.pointee = Int64(counters.runs)
+        return Status.ok
+    }
+}
+
+/// The next dnpu_session_set_input of the named input on any session of this synthetic model is refused
+/// natively with DNPU_ERR_UNSUPPORTED before it writes (once).
+@_cdecl("dnpu_test_fail_next_input_write")
+public func dnpu_test_fail_next_input_write(_ model: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?) -> Int32 {
+    guarded {
+        let name = try string(name, "input name")
+        let synthetic = try syntheticModel(model)
+        guard synthetic.inputNames.contains(name) else {
+            throw BridgeError(Status.notFound, "synthetic model has no input '\(name)'")
+        }
+        synthetic.armWriteFailure(name)
         return Status.ok
     }
 }

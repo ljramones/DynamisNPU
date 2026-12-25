@@ -16,7 +16,10 @@
  * (interleaved layouts refused before any write), F3/F11 (negotiation and
  * status codes), policy refusal before any Core AI call; N1 review R3 (a
  * slot's last generation retires it; typed exhaustion) and R4 (each read
- * copies one result and is charged to it; the documented C sequence rule).
+ * copies one result and is charged to it; the documented C sequence rule);
+ * N1 session corrections B at the C ABI (input bindings persist across runs
+ * by design, and a refused write leaves the earlier binding installed: the
+ * native behaviour the Java run must not expose).
  */
 #include "dynamis_npu.h"
 #include "dynamis_npu_test_hooks.h"
@@ -618,6 +621,44 @@ static void check_r4_results(void) {
 static uint32_t generation_of(const void *handle) { return (uint32_t)((uintptr_t)handle >> 32); }
 static uint32_t slot_of(const void *handle) { return (uint32_t)((uintptr_t)handle & 0xFFFFFFFFu); }
 
+/* ---- session corrections B: the C ABI keeps input bindings ------------------ */
+
+static int counters_of(DNPUModel *m, int64_t *writes, int64_t *runs) {
+    return dnpu_test_model_counters(m, writes, runs) == DNPU_OK;
+}
+
+static int run_xw(DNPUSession *s, const float *x, const float *w, float *y, int set_x_input, int set_w_input) {
+    static const int64_t shape[2] = {2, 3};
+    int32_t done = -1;
+    if (set_x_input && dnpu_session_set_input(s, "x", DNPU_SCALAR_FLOAT32, 2, shape, x, 6 * sizeof(float)) != DNPU_OK) return 0;
+    if (set_w_input && dnpu_session_set_input(s, "w", DNPU_SCALAR_FLOAT32, 2, shape, w, 6 * sizeof(float)) != DNPU_OK) return 0;
+    if (dnpu_session_submit(s) != DNPU_OK) return 0;
+    if (dnpu_session_await(s, -1, &done) != DNPU_OK || done != 1) return 0;
+    return dnpu_session_read_output(s, "y", y, 6 * sizeof(float)) == DNPU_OK;
+}
+
+static void check_bindings(void) {
+    static const int64_t shape[2] = {2, 3};
+    const float x1[6] = {1, 2, 3, 4, 5, 6}, w1[6] = {100, 200, 300, 400, 500, 600};
+    const float x2[6] = {7, 8, 9, 10, 11, 12}, w2[6] = {-1, -2, -3, -4, -5, -6};
+    float y[6];
+    int64_t writes = -1, runs = -1;
+    DNPUModel *m = synthetic(2, shape, DNPU_TEST_FLAG_TWO_INPUTS);
+    DNPUSession *s = NULL;
+    EXPECT(m && dnpu_session_open(m, "main", &s) == DNPU_OK, "B: two-input synthetic session opens");
+    EXPECT(run_xw(s, x1, w1, y, 1, 1) && y[0] == 101 && y[5] == 606, "B: y = x1 + w1");
+    EXPECT(counters_of(m, &writes, &runs) && writes == 2 && runs == 1, "B: 2 writes, 1 run");
+    EXPECT(run_xw(s, x2, NULL, y, 1, 0) && y[0] == 107 && y[5] == 612,
+           "B: a C caller that sets only x runs it with the persisting w1 (documented ABI rule)");
+    EXPECT(dnpu_test_fail_next_input_write(m, "w") == DNPU_OK, "B: arm a refused write of w");
+    EXPECT(dnpu_session_set_input(s, "w", DNPU_SCALAR_FLOAT32, 2, shape, w2, sizeof w2) == DNPU_ERR_UNSUPPORTED,
+           "B: the armed write of w is refused");
+    EXPECT(counters_of(m, &writes, &runs) && writes == 3 && runs == 2, "B: the refused write wrote nothing (3 writes, 2 runs)");
+    EXPECT(run_xw(s, x2, NULL, y, 0, 0) && y[0] == 107, "B: after a refused write the earlier w1 binding stays installed");
+    EXPECT(run_xw(s, x2, w2, y, 1, 1) && y[0] == 6 && y[5] == 6, "B: rewriting every input recovers (y = x2 + w2)");
+    EXPECT(dnpu_session_release(s) == DNPU_OK && dnpu_model_release(m) == DNPU_OK, "B: release");
+}
+
 static void handle_stats(int64_t out[4]) {
     if (dnpu_test_handle_stats(&out[0], &out[1], &out[2], &out[3]) != DNPU_OK) out[0] = out[1] = out[2] = out[3] = -1;
 }
@@ -718,6 +759,7 @@ int main(int argc, char **argv) {
     check_validation();
     check_r4_results();
     check_mixed(8, 200);
+    check_bindings();
     check_r3_retirement();   /* last: it seeds generations and caps the table */
     int64_t live = -1, leases = -1;
     dnpu_test_census(&live, &leases);

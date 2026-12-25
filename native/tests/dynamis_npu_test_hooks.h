@@ -24,7 +24,8 @@ enum {
 enum {
     DNPU_TEST_FLAG_INTERLEAVED_INPUT = 1,
     DNPU_TEST_FLAG_FAIL_SESSION_OPEN = 2,
-    DNPU_TEST_FLAG_FAIL_RUN = 4
+    DNPU_TEST_FLAG_FAIL_RUN = 4,
+    DNPU_TEST_FLAG_TWO_INPUTS = 8   /* inputs "x" and "w" of one shape; y = x + w */
 };
 
 /* A synthetic model: function "main" copies float32 input "x" of the given
@@ -39,6 +40,11 @@ int dnpu_test_release(int32_t point);
 int dnpu_test_census(int64_t *live, int64_t *leases);
 /* The model's open-session count as the handle table records it. */
 int dnpu_test_session_count(DNPUModel *model, int32_t *count);
+
+/* A synthetic model's input writes (allocations by dnpu_session_set_input) and backend runs so far. */
+int dnpu_test_model_counters(DNPUModel *model, int64_t *writes, int64_t *runs);
+/* Refuse the next dnpu_session_set_input of the named input of this synthetic model (DNPU_ERR_UNSUPPORTED), once. */
+int dnpu_test_fail_next_input_write(DNPUModel *model, const char *name);
 /* Raises the generation of every free slot, and of slots created later, to at
  * least generation_floor (generations only rise). A positive capacity caps
  * the number of slots, never below those that exist. */
