@@ -46,6 +46,9 @@ swift build -c release --package-path "$here" "$@" --product npu-native-check
 bin=$(swift build -c release --package-path "$here" "$@" --show-bin-path)
 
 mkdir -p "$lib_dir" "$tools_dir/stubs"
+revision=$(git -C "$here" rev-parse --verify HEAD 2>/dev/null || echo unknown)
+if ! git -C "$here" diff --quiet HEAD -- ../src/main ../native ../pom.xml; then revision="$revision-modified"; fi
+printf '%s\n' "$revision" > "$lib_dir/build-revision.txt"
 cp "$bin/libdynamis_npu.dylib" "$lib_dir/"
 cp "$bin/npu-native-check" "$tools_dir/"
 (cd "$lib_dir" && shasum -a 256 libdynamis_npu.dylib | cut -d' ' -f1 > libdynamis_npu.dylib.sha256)

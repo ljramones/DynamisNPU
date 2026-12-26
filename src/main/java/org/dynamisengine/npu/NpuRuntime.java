@@ -68,6 +68,10 @@ public final class NpuRuntime {
      * touched. The native bridge refuses it independently.
      */
     public static NpuModel load(Path asset, ComputePolicy policy) {
+        return load(asset, policy, null);
+    }
+
+    static NpuModel load(Path asset, ComputePolicy policy, String artifactDigest) {
         Objects.requireNonNull(asset, "asset");
         Objects.requireNonNull(policy, "policy");
         if (!policy.isEnforceable()) {
@@ -87,8 +91,8 @@ public final class NpuRuntime {
             handle = out.get(ADDRESS, 0);
         }
         try {
-            return new NpuModel(bridge, handle, asset, policy);
-        } catch (RuntimeException e) {
+            return new NpuModel(bridge, handle, asset, policy, artifactDigest);
+        } catch (RuntimeException | Error e) {
             bridge.modelRelease(handle);
             throw e;
         }

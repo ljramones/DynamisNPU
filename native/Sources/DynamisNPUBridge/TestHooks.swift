@@ -126,7 +126,7 @@ final class SyntheticModel: ModelBackend, @unchecked Sendable {
     }
 
     func countWrite() { counterLock.withLock { writes += 1 } }
-    func countRun() { counterLock.withLock { runs += 1 } }
+    func countRun() -> Int { counterLock.withLock { runs += 1; return runs } }
     func counters() -> (writes: Int, runs: Int) { counterLock.withLock { (writes, runs) } }
     func armWriteFailure(_ name: String) { counterLock.withLock { _ = failNextWrite.insert(name) } }
     /// True once after armWriteFailure(name): that write is then refused natively (as an interleaved layout).
@@ -188,8 +188,8 @@ final class SyntheticFunction: FunctionBackend, @unchecked Sendable {
 
     func run(_ inputs: [String: NDArray]) async throws -> [String: NDArray] {
         TestHook.reach(.runBegin)
-        model.countRun()
-        if model.flags & testFlagFailRun != 0 {
+        let invocation = model.countRun()
+        if model.flags & testFlagFailRun != 0 || (model.flags & 16 != 0 && invocation == 2) {
             throw BridgeError(Status.executionFailed, "synthetic run failure")
         }
         guard let x = inputs["x"] else { throw BridgeError(Status.executionFailed, "synthetic run without x") }

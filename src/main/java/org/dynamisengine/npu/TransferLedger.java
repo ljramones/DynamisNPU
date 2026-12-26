@@ -17,7 +17,7 @@ import java.util.Map;
  * <p>Each entry is cumulative for one declared binding, direction and route since the session
  * opened. A transfer is one call of {@link NpuSession#setInput}, {@link NpuSession#readOutput} or
  * {@link NpuSession#output}, including the calls {@link NpuSession#run} makes. Entries are keyed by
- * the name the caller gave, declared or not. A call refused by the session's state (closed, or owned
+ * declared names exactly. Up to 64 additional keys of at most 128 UTF-16 code units are retained per session. Excess refusals use REFUSAL_OVERFLOW for their route and direction. A call refused by the session's state (closed, or owned
  * by another thread) or a run refused by its request checks makes no transfer and adds nothing.
  * <ul>
  *   <li>{@code refused}: transfers that ended before any payload was staged: refused by the Java
@@ -59,6 +59,9 @@ import java.util.Map;
  */
 public record TransferLedger(List<Entry> entries) {
 
+    /** Aggregate key. The embedded NUL makes this impossible as a declared ABI binding. */
+    public static final String REFUSAL_OVERFLOW = "\0overflow";
+
     public enum Direction { INPUT, OUTPUT }
 
     /** {@code TENSOR}: dense heap {@link Tensor}; {@code VIEW}: strided caller {@link TensorView}. */
@@ -84,6 +87,25 @@ public record TransferLedger(List<Entry> entries) {
         return new Entry(binding, direction, route, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
+
+    /** Totals across every binding, direction and route in this immutable snapshot. */
+    public Map<String, Long> totals() {
+        Map<String, Long> result = new LinkedHashMap<>();
+        result.put("refused", entries.stream().mapToLong(Entry::refused).sum());
+        result.put("attempts", entries.stream().mapToLong(Entry::attempts).sum());
+        result.put("completed", entries.stream().mapToLong(Entry::completed).sum());
+        result.put("logicalBytes", entries.stream().mapToLong(Entry::logicalBytes).sum());
+        result.put("accessibleExtentBytes", entries.stream().mapToLong(Entry::accessibleExtentBytes).sum());
+        result.put("stagingBytesAllocated", entries.stream().mapToLong(Entry::stagingBytesAllocated).sum());
+        result.put("temporaryBytesAllocated", entries.stream().mapToLong(Entry::temporaryBytesAllocated).sum());
+        result.put("javaBytesCopied", entries.stream().mapToLong(Entry::javaBytesCopied).sum());
+        result.put("heapBytesAllocated", entries.stream().mapToLong(Entry::heapBytesAllocated).sum());
+        result.put("bridgeBytesCopied", entries.stream().mapToLong(Entry::bridgeBytesCopied).sum());
+        result.put("partialBytesCopied", entries.stream().mapToLong(Entry::partialBytesCopied).sum());
+        result.put("interruptedCopies", entries.stream().mapToLong(Entry::interruptedCopies).sum());
+        return Map.copyOf(result);
+    }
+
     /** Mutable, thread-safe accumulator behind a session's ledger. */
     static final class Book {
         private record Key(String binding, Direction direction, Route route) {
@@ -104,12 +126,31 @@ public record TransferLedger(List<Entry> entries) {
 
         private final Map<Key, long[]> counts = new LinkedHashMap<>();
 
+        private final FunctionSignature signature;
+        private int retainedUndeclared;
+
+        Book(FunctionSignature signature) {
+            this.signature = signature;
+        }
+
         private long[] row(String binding, Direction direction, Route route) {
             return counts.computeIfAbsent(new Key(binding, direction, route), k -> new long[12]);
         }
 
         synchronized void refused(String binding, Direction direction, Route route) {
-            row(binding, direction, route)[REFUSED]++;
+            boolean declared = (direction == Direction.INPUT ? signature.inputs() : signature.outputs())
+                    .stream().anyMatch(spec -> spec.name().equals(binding));
+            String key = binding;
+            if (!declared && (binding.length() > 128 || REFUSAL_OVERFLOW.equals(binding))) {
+                key = REFUSAL_OVERFLOW;
+            } else if (!declared && !counts.containsKey(new Key(binding, direction, route))) {
+                if (retainedUndeclared < 64) {
+                    retainedUndeclared++;
+                } else {
+                    key = REFUSAL_OVERFLOW;
+                }
+            }
+            row(key, direction, route)[REFUSED]++;
         }
 
         synchronized void staged(String binding, Direction direction, Route route, long logicalBytes, long extentBytes,

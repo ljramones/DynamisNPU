@@ -119,7 +119,7 @@ final class TestHooks {
             bridge.check((int) MODEL_OPEN.invokeExact(shape.length, dims, flags, out), "dnpu_test_model_open");
             MemorySegment handle = out.get(ADDRESS, 0);
             try {
-                return new NpuModel(bridge, handle, Path.of("synthetic.aimodel"), ComputePolicy.CPU_ONLY);
+                return new NpuModel(bridge, handle, Path.of("synthetic.aimodel"), ComputePolicy.CPU_ONLY, "synthetic-test-only");
             } catch (RuntimeException e) {
                 bridge.modelRelease(handle);
                 throw e;

@@ -53,7 +53,7 @@ import java.util.function.Supplier;
  * cannot encode it).
  * Any other name that is not declared for the direction, including a name of the other direction,
  * is {@link NpuException.Code#NOT_FOUND}. A refusal is recorded in the {@link TransferLedger} under
- * the name given.
+ * the bounded refusal-name rules documented there.
  *
  * <p>Inputs: an input set with {@link #setInput} stays installed until it is set again or the
  * session closes, so a sequence of separate calls may reuse inputs from an earlier run. {@link #run}
@@ -83,12 +83,13 @@ public final class NpuSession implements AutoCloseable {
     /** True while a run traverses its caller's input map; read and written only by the owner. */
     private boolean readingRequest;
     /** Java-side movements, by binding, direction and route (N2.4). */
-    private final TransferLedger.Book ledger = new TransferLedger.Book();
+    private final TransferLedger.Book ledger;
 
     NpuSession(NpuModel model, FunctionSignature signature, MemorySegment handle) {
         this.model = model;
         this.bridge = model.bridge();
         this.signature = signature;
+        this.ledger = new TransferLedger.Book(signature);
         this.guard = new HandleGuard(handle, "session " + signature.name());
     }
 
@@ -463,19 +464,53 @@ public final class NpuSession implements AutoCloseable {
         // The outer guard call keeps the handle open across the steps; each step's own guard call
         // and ownership are reentrant on this thread.
         return owned(what, () -> guard.call(held -> {
-            Map<String, Tensor> request = snapshot(what, inputs);
-            validate(what, request);
-            for (TensorSpec spec : signature.inputs()) {
-                setInput(spec.name(), request.get(spec.name()));
-            }
-            submit();
-            await();
-            Map<String, Tensor> outputs = new LinkedHashMap<>();
-            for (TensorSpec spec : signature.outputs()) {
-                outputs.put(spec.name(), output(spec.name()));
-            }
-            return outputs;
+            return execute(what, inputs, null);
         }));
+    }
+
+    /** Executes one complete stateless request on a model prepared from an inspected artifact.
+     * A failed request returns an empty output map. Ownership and closed-session refusals throw
+     * before an invocation starts. No previously completed result is returned for a failed call.
+     */
+    public Prediction predict(Map<String, Tensor> inputs) {
+        String what = "predict " + signature.name();
+        return owned(what, () -> guard.call(held -> {
+            var receipt = new Prediction.Receipt(this);
+            var before = transferLedger().totals();
+            Map<String, Tensor> results = Map.of();
+            var status = NpuException.Code.OK;
+            try {
+                if (inputs == null) throw new NpuException(NpuException.Code.INVALID_ARGUMENT, "missing request");
+                if (!signature.states().isEmpty()) throw new NpuException(NpuException.Code.UNSUPPORTED, "stateful function");
+                results = execute(what, inputs, receipt);
+                receipt.stage = "complete";
+            } catch (NpuException e) {
+                status = e.code();
+            }
+            return receipt.finish(results, status, before, transferLedger().totals());
+        }));
+    }
+
+    private Map<String, Tensor> execute(String what, Map<String, Tensor> inputs, Prediction.Receipt receipt) {
+        Map<String, Tensor> request = snapshot(what, inputs);
+        if (receipt != null) receipt.inputs(request, signature);
+        validate(what, request);
+        if (receipt != null) receipt.stage = "binding";
+        for (TensorSpec spec : signature.inputs()) {
+            setInput(spec.name(), request.get(spec.name()));
+        }
+        if (receipt != null) receipt.stage = "submit";
+        submit();
+        if (receipt != null) receipt.stage = "await";
+        await();
+        if (receipt != null) receipt.stage = "output";
+        Map<String, Tensor> outputs = new LinkedHashMap<>();
+        for (TensorSpec spec : signature.outputs()) {
+            Tensor result = output(spec.name());
+            if (receipt != null) checkBinding(spec.name(), spec, result.type(), result.shape());
+            outputs.put(spec.name(), result);
+        }
+        return outputs;
     }
 
     /** One traversal of the caller's map: the only caller code a run executes. */

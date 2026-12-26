@@ -25,6 +25,7 @@ public final class NpuModel implements AutoCloseable {
     private final NativeBridge bridge;
     private final HandleGuard guard;
     private final Path asset;
+    final String artifactDigest;
     private final ComputePolicy policy;
     private final List<String> functionNames;
     private final Map<String, FunctionSignature> signatures;
@@ -32,6 +33,11 @@ public final class NpuModel implements AutoCloseable {
 
     /** Takes ownership of {@code handle}; the caller releases it if this constructor throws. */
     NpuModel(NativeBridge bridge, MemorySegment handle, Path asset, ComputePolicy policy) {
+        this(bridge, handle, asset, policy, null);
+    }
+
+    NpuModel(NativeBridge bridge, MemorySegment handle, Path asset, ComputePolicy policy, String artifactDigest) {
+        this.artifactDigest = artifactDigest;
         this.bridge = bridge;
         this.asset = asset;
         this.policy = policy;
@@ -157,7 +163,13 @@ public final class NpuModel implements AutoCloseable {
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment out = arena.allocate(ADDRESS);
                 bridge.check(bridge.sessionOpen(model, arena.allocateFrom(function), out), "open session " + function);
-                return new NpuSession(this, signature, out.get(ADDRESS, 0));
+                MemorySegment session = out.get(ADDRESS, 0);
+                try {
+                    return new NpuSession(this, signature, session);
+                } catch (RuntimeException | Error e) {
+                    bridge.sessionRelease(session);
+                    throw e;
+                }
             }
         });
     }
