@@ -50,7 +50,16 @@ public final class ModelArtifact {
     public NpuModel prepare(ComputePolicy policy) {
         if (!policy.isEnforceable()) throw new NpuException(NpuException.Code.POLICY_REFUSED, policy.id());
         if (!sha256.equals(inspect(path).sha256)) throw new NpuException(NpuException.Code.LOAD_FAILED, "artifact changed");
-        return NpuRuntime.load(path, policy, sha256);
+        return NpuRuntime.load(path, policy, sha256, policy);
+    }
+
+    /** Explicitly authorizes CPU-only execution for an otherwise unenforceable GPU exclusion. */
+    public NpuModel prepareCpuOnlyAlternative(ComputePolicy request) {
+        if (request != ComputePolicy.EXCLUDE_GPU) {
+            throw new NpuException(NpuException.Code.POLICY_REFUSED, "CPU alternative requires an explicit GPU exclusion");
+        }
+        if (!sha256.equals(inspect(path).sha256)) throw new NpuException(NpuException.Code.LOAD_FAILED, "artifact changed");
+        return NpuRuntime.load(path, ComputePolicy.CPU_ONLY, sha256, request);
     }
 
     static MessageDigest digest() {

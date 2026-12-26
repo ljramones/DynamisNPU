@@ -17,17 +17,53 @@ public record Prediction(Map<String, Tensor> outputs, NpuException.Code status, 
         outputs = Map.copyOf(outputs);
     }
 
+    public enum Profile { DEFAULT, DIAGNOSTIC }
+
+    public enum EvidenceRequirement { NONE, ATTRIBUTABLE_NEURAL_ENGINE }
+
+    /** Assesses the immutable, unobserved receipt. An observer decision is issued separately. */
+    public String evidenceOutcome(EvidenceRequirement requirement) {
+        return switch (requirement) {
+            case NONE -> "not-required";
+            case ATTRIBUTABLE_NEURAL_ENGINE -> "unmet";
+        };
+    }
+
+    public String receiptSha256() { return hashText(receiptJson); }
+
+    private static String hashText(String text) {
+        return HexFormat.of().formatHex(ModelArtifact.digest().digest(text.getBytes(StandardCharsets.UTF_8)));
+    }
+
     static final class Receipt {
         final Map<String, Object> fields = new LinkedHashMap<>();
         String stage = "validation";
 
-        Receipt(NpuSession session) {
+        private final Profile profile;
+        private final Map<String, Long> boundaries = new LinkedHashMap<>();
+
+        void mark(String name) {
+            stage = name;
+            boundaries.put(name, System.nanoTime());
+        }
+
+        Receipt(NpuSession session, Profile profile, long entered) {
+            this.profile = profile;
+            boundaries.put("entry", entered);
+            boundaries.put("validation", System.nanoTime());
             var model = session.model();
             if (model.artifactDigest == null) {
                 throw new NpuException(NpuException.Code.INVALID_ARGUMENT, "prepare an inspected ModelArtifact first");
             }
             var bridge = NpuRuntime.libraryIdentity();
             fields.put("invocation_id", UUID.randomUUID().toString());
+            fields.put("schema", "dynamisnpu.prediction/2");
+            fields.put("profile", profile.name());
+            fields.put("session_id", session.sessionId);
+            var process = ProcessHandle.current();
+            fields.put("pid", process.pid());
+            fields.put("process_start", process.info().startInstant().map(Object::toString).orElse("unknown"));
+            fields.put("provider", "core-ai");
             fields.put("candidate", Build.commit);
             fields.put("jar_sha256", Build.jar);
             fields.put("bridge_sha256", bridge.sha256());
@@ -42,6 +78,19 @@ public record Prediction(Map<String, Tensor> outputs, NpuException.Code status, 
             fields.put("declared_inputs", descriptors(session.signature().inputs()));
             fields.put("declared_outputs", descriptors(session.signature().outputs()));
             fields.put("placement", Json.parse(model.placement().toJson()));
+            var policy = Map.of("requested", model.request.id(), "effective", model.policy().id(),
+                    "cpu_alternative_authorized", model.policy() != model.request);
+            fields.put("policy", policy);
+            fields.put("policy_sha256", hashText(Json.write(List.of(model.request.id(), model.policy().id(),
+                    model.policy() != model.request))));
+            fields.put("preparation_key", hashText(Json.write(List.of(model.artifactDigest, session.signature().name(),
+                    model.policy().id(), bridge.sha256(), bridge.abi(), runtime.get("os_version_string"),
+                    runtime.get("device_architecture_name"), Build.jar))));
+            fields.put("preparation_ns", model.preparationNs);
+            fields.put("observer", Map.of("source","none","validity","absent","scope","none",
+                    "observed_devices","unknown","matched_ids","none","alignment_uncertainty_ns","unknown"));
+            fields.put("fallback", Map.of("permission", model.policy().permitsFallback() ? "permitted" : "excluded-by-policy",
+                    "observed","unknown","scheduler_reason","unknown"));
             fields.put("inputs", Map.of());
         }
 
@@ -64,6 +113,15 @@ public record Prediction(Map<String, Tensor> outputs, NpuException.Code status, 
             fields.put("stage", stage);
             fields.put("status", status.name());
             fields.put("outputs", tensors(outputs));
+            boundaries.put("receipt_snapshot", System.nanoTime());
+            fields.put("timing", Map.of("clock","java.lang.System.nanoTime","units","ns","boundaries",boundaries,
+                    "provider_queue","unknown","device_execution","unknown"));
+            fields.put("movement", Map.of("internal","unknown","caller_conversion","none","accounting","B-1 lower bound"));
+            fields.put("outcome", Map.of("valid_outputs",status == NpuException.Code.OK, "evidence","absent",
+                    "native_quiescence",boundaries.containsKey("output") ? "await-completed" : "unknown",
+                    "cleanup","session-lifecycle-pending","state","stateless-request",
+                    "refusal_stage",status == NpuException.Code.OK ? "none" : stage,
+                    "reason",status.name()));
             return new Prediction(outputs, status, Json.write(fields));
         }
 
@@ -72,10 +130,18 @@ public record Prediction(Map<String, Tensor> outputs, NpuException.Code status, 
                     "shape", s.shape())).toList();
         }
 
-        private static Map<String, Object> tensors(Map<String, Tensor> values) {
+        private Map<String, Object> tensors(Map<String, Tensor> values) {
             var descriptions = new LinkedHashMap<String, Object>();
-            values.forEach((name,t) -> descriptions.put(name, Map.of("dtype", t.type().name(), "shape", t.shapeList(),
-                    "bytes", t.byteCount(), "sha256", HexFormat.of().formatHex(ModelArtifact.digest().digest(t.bytesUnsafe())))));
+            values.forEach((name,t) -> {
+                var tensor = new LinkedHashMap<String, Object>();
+                tensor.put("dtype", t.type().name());
+                tensor.put("shape", t.shapeList());
+                tensor.put("bytes", t.byteCount());
+                if (profile == Profile.DIAGNOSTIC) {
+                    tensor.put("sha256", HexFormat.of().formatHex(ModelArtifact.digest().digest(t.bytesUnsafe())));
+                }
+                descriptions.put(name,tensor);
+            });
             return descriptions;
         }
     }

@@ -74,6 +74,7 @@ import java.util.function.Supplier;
  */
 public final class NpuSession implements AutoCloseable {
 
+    final String sessionId = java.util.UUID.randomUUID().toString();
     private final NpuModel model;
     private final NativeBridge bridge;
     private final FunctionSignature signature;
@@ -473,9 +474,16 @@ public final class NpuSession implements AutoCloseable {
      * before an invocation starts. No previously completed result is returned for a failed call.
      */
     public Prediction predict(Map<String, Tensor> inputs) {
+        return predict(inputs, Prediction.Profile.DEFAULT);
+    }
+
+    /** Selects the receipt's payload-fingerprint policy for this invocation only. */
+    public Prediction predict(Map<String, Tensor> inputs, Prediction.Profile profile) {
+        long entered = System.nanoTime();
+        Objects.requireNonNull(profile, "profile");
         String what = "predict " + signature.name();
         return owned(what, () -> guard.call(held -> {
-            var receipt = new Prediction.Receipt(this);
+            var receipt = new Prediction.Receipt(this, profile, entered);
             var before = transferLedger().totals();
             Map<String, Tensor> results = Map.of();
             var status = NpuException.Code.OK;
@@ -483,7 +491,7 @@ public final class NpuSession implements AutoCloseable {
                 if (inputs == null) throw new NpuException(NpuException.Code.INVALID_ARGUMENT, "missing request");
                 if (!signature.states().isEmpty()) throw new NpuException(NpuException.Code.UNSUPPORTED, "stateful function");
                 results = execute(what, inputs, receipt);
-                receipt.stage = "complete";
+                receipt.mark("complete");
             } catch (NpuException e) {
                 status = e.code();
             }
@@ -495,15 +503,15 @@ public final class NpuSession implements AutoCloseable {
         Map<String, Tensor> request = snapshot(what, inputs);
         if (receipt != null) receipt.inputs(request, signature);
         validate(what, request);
-        if (receipt != null) receipt.stage = "binding";
+        if (receipt != null) receipt.mark("binding");
         for (TensorSpec spec : signature.inputs()) {
             setInput(spec.name(), request.get(spec.name()));
         }
-        if (receipt != null) receipt.stage = "submit";
+        if (receipt != null) receipt.mark("submit");
         submit();
-        if (receipt != null) receipt.stage = "await";
+        if (receipt != null) receipt.mark("await");
         await();
-        if (receipt != null) receipt.stage = "output";
+        if (receipt != null) receipt.mark("output");
         Map<String, Tensor> outputs = new LinkedHashMap<>();
         for (TensorSpec spec : signature.outputs()) {
             Tensor result = output(spec.name());

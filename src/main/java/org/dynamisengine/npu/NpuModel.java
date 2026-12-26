@@ -27,6 +27,8 @@ public final class NpuModel implements AutoCloseable {
     private final Path asset;
     final String artifactDigest;
     private final ComputePolicy policy;
+    final ComputePolicy request;
+    final Long preparationNs;
     private final List<String> functionNames;
     private final Map<String, FunctionSignature> signatures;
     private final String reportJson;
@@ -37,6 +39,12 @@ public final class NpuModel implements AutoCloseable {
     }
 
     NpuModel(NativeBridge bridge, MemorySegment handle, Path asset, ComputePolicy policy, String artifactDigest) {
+        this(bridge, handle, asset, policy, artifactDigest, policy, null);
+    }
+
+    NpuModel(NativeBridge bridge, MemorySegment handle, Path asset, ComputePolicy policy,
+             String artifactDigest, ComputePolicy request, Long begin) {
+        this.request = request;
         this.artifactDigest = artifactDigest;
         this.bridge = bridge;
         this.asset = asset;
@@ -62,6 +70,8 @@ public final class NpuModel implements AutoCloseable {
         }
         this.reportJson = bridge.modelReport(handle);
         this.guard = new HandleGuard(handle, "model " + asset.getFileName());
+        this.preparationNs = begin == null ? null : System.nanoTime() - begin;
+        checkAdmission(reportJson);
     }
 
     private FunctionSignature describe(MemorySegment model, String function) {
@@ -114,6 +124,17 @@ public final class NpuModel implements AutoCloseable {
         return specs;
     }
 
+    private void checkAdmission(String report) {
+        PlacementRecord facts = PlacementRecord.fromModelReport(report);
+        boolean cpu = policy == ComputePolicy.CPU_ONLY;
+        if (!policy.isEnforceable() || !policy.id().equals(facts.requestedPolicy())
+                || (cpu && (!facts.enforcedRestriction().equals("cpu-only") || facts.fallbackPermitted()
+                            || !facts.permittedUnits().equals(List.of("cpu"))))
+                || (request != policy && !(cpu && request == ComputePolicy.EXCLUDE_GPU))) {
+            throw new NpuException(NpuException.Code.POLICY_REFUSED, "prepared specialization cannot admit this policy");
+        }
+    }
+
     NativeBridge bridge() {
         return bridge;
     }
@@ -160,6 +181,7 @@ public final class NpuModel implements AutoCloseable {
         Objects.requireNonNull(function, "function");
         FunctionSignature signature = signature(function);
         return guard.call(model -> {
+            checkAdmission(bridge.modelReport(model));
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment out = arena.allocate(ADDRESS);
                 bridge.check(bridge.sessionOpen(model, arena.allocateFrom(function), out), "open session " + function);

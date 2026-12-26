@@ -5,6 +5,10 @@ import org.dynamisengine.npu.*;
 
 /** Java 25 external consumer of the staged library and tiny-mlp-v1 package. */
 public class Example {
+    private static Prediction diagnostic(NpuSession session, Map<String, Tensor> inputs) {
+        return session.predict(inputs, Prediction.Profile.DIAGNOSTIC);
+    }
+
     static void require(boolean ok, String detail) {
         if (!ok) throw new IllegalStateException(detail);
     }
@@ -47,19 +51,19 @@ public class Example {
                     require(sig.output("y").orElseThrow().equals(new TensorSpec("y",ScalarType.FLOAT32,
                             java.util.List.of(1L,16L,32L))) && sig.output("top").orElseThrow().equals(
                             new TensorSpec("top",ScalarType.INT32,java.util.List.of(1L,16L,1L))), "output descriptor");
-                    first = session.predict(Map.of("x",x));
+                    first = diagnostic(session, Map.of("x",x));
                     record(dir,"first",first,NpuException.Code.OK);
                     try { session.output("absent"); throw new IllegalStateException("unrecognized output accepted"); }
                     catch (NpuException e) { require(e.code() == NpuException.Code.NOT_FOUND, "bad output status"); }
-                    record(dir,"missing",session.predict(Map.of()),NpuException.Code.INVALID_ARGUMENT);
-                    record(dir,"wrong-type",session.predict(Map.of("x",Tensor.ofInt32(x.shape(),new int[1024]))),
+                    record(dir,"missing",diagnostic(session, Map.of()),NpuException.Code.INVALID_ARGUMENT);
+                    record(dir,"wrong-type",diagnostic(session, Map.of("x",Tensor.ofInt32(x.shape(),new int[1024]))),
                             NpuException.Code.TYPE_MISMATCH);
-                    record(dir,"wrong-shape",session.predict(Map.of("x",Tensor.ofFloat32(new long[]{1},new float[]{1}))),
+                    record(dir,"wrong-shape",diagnostic(session, Map.of("x",Tensor.ofFloat32(new long[]{1},new float[]{1}))),
                             NpuException.Code.SHAPE_MISMATCH);
-                    var alternate = session.predict(Map.of("x",zero));
+                    var alternate = diagnostic(session, Map.of("x",zero));
                     record(dir,"alternate",alternate,NpuException.Code.OK);
                     require(!alternate.outputs().get("y").equals(first.outputs().get("y")), "stale result");
-                    var repeat = session.predict(Map.of("x",x));
+                    var repeat = diagnostic(session, Map.of("x",x));
                     record(dir,"repeat",repeat,NpuException.Code.OK);
                     require(repeat.outputs().equals(first.outputs()), "repeat mismatch");
                     Files.writeString(dir.resolve("bridge.json"),session.reportJson());
