@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""L1 verdict for the N1 corrections live batch. Python 3.11+ standard library only. Reads; runs only nm.
+
+    python3 -I n1_l1_validate.py --clone DIR --step-dir DIR --not-before EPOCH --inventory INV.json \
+        --header-functions FUNCS.txt
+
+Passes only if the Maven run that just ended in --clone is complete and fresh, even though Maven exited 0:
+  - BUILD SUCCESS in the step's log, and no BUILD FAILURE;
+  - every surefire report written after --not-before, and the report set equal to the frozen inventory (both
+    executions, per-class test counts); no failure or error anywhere; no skipped test except NeuralEngineTest, which
+    must have executed nothing; LifecycleTest, TinyMlpCpuTest and SafeFailureTest executed every test;
+  - TinyMlpCpuTest's numerical and placement tests present and passed (bitwise agreement with the native Swift
+    comparator, the float64 sanity bound, cpu-only restriction and permitted kinds, no fallback, unknown placement);
+  - native reports fresh with zero failures: bridge_selftest, lifecycle_check, abi_check offline, and abi_check on
+    the fixture with "50 load/run/release iterations" passed and the float64 bound met;
+  - exactly one main jar, fresh; saved byte-for-byte into the step directory; its embedded library hashes to the
+    packaged digest resource and to the built library, and exports exactly the header's functions (no test hooks).
+Prints one JSON verdict with exports {jar, jar_sha256, library_sha256} for L2. Exit 0 PASS, 1 FAIL.
+"""
+import argparse
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+
+LIB = "native/macos-aarch64/libdynamis_npu.dylib"
+# The exact testcase names Surefire reports: a test method with parameters is reported with its parameter types
+# (the comparator takes a JUnit @TempDir Path), as seen in the first live L1's reports.
+TINY_TESTS = {"describesTypedInputsAndOutputs", "javaRouteMatchesTheFloat64ReferenceWithinSanityBound",
+              "javaRouteIsBitwiseIdenticalToTheNativeSwiftCaller(Path)", "reportsLayoutCopiesAndOwnership",
+              "placementSeparatesRequestFromObservation", "secondLoadReusesTheCachedSpecialization"}
+REQUIRED = ("org.dynamisengine.npu.LifecycleTest", "org.dynamisengine.npu.TinyMlpCpuTest",
+            "org.dynamisengine.npu.SafeFailureTest")
+NEURAL = "org.dynamisengine.npu.NeuralEngineTest"
+
+
+def sha(p):
+    with open(p, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    for n in ("clone", "step-dir", "inventory", "header-functions"):
+        ap.add_argument("--" + n, required=True)
+    ap.add_argument("--not-before", type=float, required=True)
+    a = ap.parse_args()
+    fails, facts = [], {}
+
+    def need(cond, msg):
+        if not cond:
+            fails.append(msg)
+        return cond
+
+    target = os.path.join(a.clone, "target")
+    log = open(os.path.join(a.step_dir, "output.stdout"), errors="replace").read()
+    need("[INFO] BUILD SUCCESS" in log and "BUILD FAILURE" not in log, "Maven log lacks BUILD SUCCESS or reports failure")
+    need("skipping execute as per configuration" not in log, "an exec step was skipped by configuration")
+    st = os.stat(target) if os.path.isdir(target) else None
+    need(st is not None and getattr(st, "st_birthtime", st.st_mtime) >= a.not_before,
+         "target/ was not created by this run (stale outputs)")
+
+    # Surefire reports against the frozen inventory.
+    inv = json.load(open(a.inventory))
+    reports = sorted(glob.glob(os.path.join(target, "surefire-reports", "TEST-*.xml")))
+    seen = {"default": {}, "test-hooks": {}}
+    skipped_cases, executed = [], {}
+    for r in reports:
+        need(os.stat(r).st_mtime >= a.not_before, "stale report %s" % os.path.basename(r))
+        try:
+            root = ET.parse(r).getroot()
+        except ET.ParseError as e:
+            fails.append("unparsable report %s: %s" % (os.path.basename(r), e))
+            continue
+        base = os.path.basename(r)[len("TEST-"):-len(".xml")]
+        execution = "test-hooks" if base.endswith("-test-hooks") else "default"
+        cls = base[:-len("-test-hooks")] if execution == "test-hooks" else base
+        cases = root.findall("testcase")
+        n_fail = sum(1 for c in cases if c.find("failure") is not None or c.find("error") is not None)
+        n_skip = [c.get("name") for c in cases if c.find("skipped") is not None]
+        need(int(root.get("failures", "0")) == 0 and int(root.get("errors", "0")) == 0 and n_fail == 0,
+             "%s (%s): failures or errors" % (cls, execution))
+        need(int(root.get("tests", "-1")) == len(cases), "%s (%s): test count disagrees with testcases" % (cls, execution))
+        seen[execution][cls] = len(cases)
+        executed[(execution, cls)] = [c.get("name") for c in cases if c.find("skipped") is None]
+        for name in n_skip:
+            skipped_cases.append((execution, cls, name))
+    # NeuralEngineTest is disabled by its condition; JUnit may report it with skipped cases or not at all. Either way
+    # it must execute nothing, so it is compared separately from the frozen inventory.
+    facts["neural_engine_report"] = {"present": NEURAL in seen["default"], "cases": seen["default"].get(NEURAL)}
+    for execution in ("default", "test-hooks"):
+        got = {k: v for k, v in seen[execution].items() if not (execution == "default" and k == NEURAL)}
+        need(got == inv[execution], "%s execution: report inventory %r differs from the frozen %r" % (
+            execution, got, inv[execution]))
+    unexplained = [s for s in skipped_cases if not (s[0] == "default" and s[1] == NEURAL)]
+    need(not unexplained, "unexplained skips: %r" % unexplained)
+    need(not executed.get(("default", NEURAL)), "NeuralEngineTest executed %r" % executed.get(("default", NEURAL)))
+    for cls in REQUIRED:
+        ran = executed.get(("default", cls), [])
+        need(len(ran) > 0 and len(ran) == inv["default"].get(cls), "%s executed %d of %r tests" % (cls, len(ran), inv["default"].get(cls)))
+    need(set(executed.get(("default", "org.dynamisengine.npu.TinyMlpCpuTest"), [])) == TINY_TESTS,
+         "TinyMlpCpuTest numerical/placement tests not all executed")
+    facts["surefire"] = {e: {"classes": len(seen[e]), "tests": sum(seen[e].values())} for e in seen}
+    facts["skipped"] = [list(s) for s in skipped_cases]
+    facts["required_executed"] = {c: len(executed.get(("default", c), [])) for c in REQUIRED}
+
+    # Native reports.
+    nr = os.path.join(target, "native-reports")
+    def report(name):
+        p = os.path.join(nr, name)
+        if not need(os.path.isfile(p), "native report %s missing" % name):
+            return ""
+        need(os.stat(p).st_mtime >= a.not_before, "native report %s stale" % name)
+        t = open(p, errors="replace").read()
+        need(not [l for l in t.splitlines() if l.startswith(("FAIL", "not ok"))], "native report %s has failure lines" % name)
+        return t
+    t = report("bridge_selftest.txt")
+    m = re.search(r"^# bridge_selftest: (\d+) passed, (\d+) failed$", t, re.M)
+    need(m and int(m.group(1)) > 0 and m.group(2) == "0", "bridge_selftest summary")
+    t = report("lifecycle_check.txt")
+    m = re.search(r"^# (\d+) passed, (\d+) failed$", t, re.M)
+    need(m and int(m.group(1)) > 0 and m.group(2) == "0", "lifecycle_check summary")
+    t = report("abi_check-offline.txt")
+    need("# abi_check: offline (no model is loaded)" in t and re.search(r"^# abi_check: \d+ passed, 0 failed$", t, re.M),
+         "abi_check offline summary")
+    t = report("abi_check-fixture.txt")
+    need("# abi_check: offline section, then fixture (model calls)" in t, "abi_check fixture section header")
+    need(re.search(r"^# abi_check: \d+ passed, 0 failed$", t, re.M), "abi_check fixture summary")
+    need("ok - 50 load/run/release iterations" in t, "abi_check fixture: 50 load/run/release iterations not passed")
+    m = re.search(r"^ok - y vs float64 reference: max abs (\S+)$", t, re.M)
+    need(m and float(m.group(1)) < 1e-4, "abi_check fixture float64 bound")
+    facts["abi_check_fixture_max_abs"] = float(m.group(1)) if m else None
+    facts["native_summaries"] = {n: (re.findall(r"^#.*(?:passed|failed).*$", report(n), re.M) or [None])[-1]
+                                 for n in ("bridge_selftest.txt", "lifecycle_check.txt", "abi_check-offline.txt", "abi_check-fixture.txt")}
+
+    # The jar, saved exactly, and its embedded library.
+    jars = [j for j in glob.glob(os.path.join(target, "*.jar"))
+            if not re.search(r"-(sources|javadoc|tests)\.jar$", j)]
+    exports = {}
+    if need(len(jars) == 1, "expected one main jar, found %r" % [os.path.basename(j) for j in jars]):
+        jar = jars[0]
+        need(os.stat(jar).st_mtime >= a.not_before, "jar is stale")
+        saved_dir = os.path.join(a.step_dir, "L1-jar")
+        os.mkdir(saved_dir, 0o700)
+        saved = os.path.join(saved_dir, os.path.basename(jar))
+        shutil.copyfile(jar, saved)
+        js = sha(jar)
+        need(sha(saved) == js, "saved jar differs from the built jar")
+        with zipfile.ZipFile(saved) as z:
+            names = z.namelist()
+            lib = z.read(LIB) if LIB in names else None
+            dig = z.read(LIB + ".sha256").decode().split()[0] if LIB + ".sha256" in names else None
+        need(lib is not None and dig is not None, "jar lacks the library or its digest resource")
+        if lib is not None:
+            lib_path = os.path.join(saved_dir, "libdynamis_npu.dylib")
+            with open(lib_path, "xb") as fh:
+                fh.write(lib)
+            ls = hashlib.sha256(lib).hexdigest()
+            need(ls == dig, "embedded library %s does not match the packaged digest %s" % (ls, dig))
+            built = os.path.join(target, "classes", LIB)
+            need(os.path.isfile(built) and sha(built) == ls, "embedded library differs from the built library")
+            nm = subprocess.run(["/usr/bin/nm", "-gU", lib_path], capture_output=True, text=True, timeout=60)
+            syms = sorted(l.split()[-1][1:] for l in nm.stdout.splitlines() if l.split() and l.split()[-1].startswith("_dnpu_"))
+            want = sorted(l.strip() for l in open(a.header_functions) if l.strip())
+            need(nm.returncode == 0 and syms == want, "library exports differ from the header: %r" % sorted(set(syms) ^ set(want)))
+            need(not [s for s in syms if s.startswith("dnpu_test_")], "library exports test controls")
+            facts["exports"] = len(syms)
+            exports = {"jar": saved, "jar_sha256": js, "library_sha256": ls}
+            facts["jar"] = {"name": os.path.basename(jar), "sha256": js, "library_sha256": ls, "digest_resource": dig}
+    out = {"verdict": "FAIL" if fails else "PASS", "failures": fails, "facts": facts,
+           "exports": exports if not fails else {}}
+    print(json.dumps(out, sort_keys=True))
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
