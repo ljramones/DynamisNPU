@@ -75,9 +75,13 @@
  *     session report keeps the platform values as native_strides_elements and
  *     adds native_strides_bytes, native_byte_offset, layout_extent_bytes,
  *     native_storage_bytes, bytes_copied and storage_owner per value, and
- *     input_writes, input_bytes_copied, output_reads, output_bytes_copied and
- *     bytes_copied_from_replaced_results per session. The added keys are
- *     informational; no ABI 2 key changed meaning.
+ *     input_writes, input_bytes_copied, output_reads, output_bytes_copied,
+ *     bytes_copied_from_replaced_results, input_storage_allocations,
+ *     input_storage_bytes_allocated and input_storage_allocations_discarded
+ *     per session. The last three count the NDArrays the bridge allocated for
+ *     inputs, their storage bytes, and those it discarded because a write was
+ *     refused after the allocation (nothing is copied into a discarded one).
+ *     The added keys are informational; no ABI 2 key changed meaning.
  *   - A direct C caller must provide: a data pointer to byte_count readable
  *     bytes of contiguous row-major elements in the platform's byte order
  *     (any alignment; the bridge copies bytes) for dnpu_session_set_input; a
@@ -85,6 +89,18 @@
  *     overlapping any memory the call reads, for dnpu_session_read_output;
  *     and memory that stays valid and unchanged for the duration of the call.
  *     The bridge reads or writes caller memory only during the call.
+ *   - Names (N2 corrections). Function and value names are NUL-terminated
+ *     UTF-8 and are compared byte for byte with the declared names:
+ *     case-sensitive, never trimmed, normalized or repaired. An incoming name
+ *     that is not well-formed UTF-8 (an invalid or truncated sequence, an
+ *     overlong form or an encoded surrogate) is DNPU_ERR_INVALID_ARGUMENT; a
+ *     well-formed name that is not declared for the requested kind is
+ *     DNPU_ERR_NOT_FOUND. A C string ends at its first NUL, so a declared name
+ *     that contains U+0000 could not be named exactly: the name getters
+ *     (dnpu_model_get_function_name, dnpu_model_get_value_name) return
+ *     DNPU_ERR_UNSUPPORTED for it instead of a shortened name. Paths are
+ *     unaffected. The Java API refuses a name containing U+0000 or an unpaired
+ *     surrogate before converting it.
  *
  * Placement
  *   - A compute policy is a request. Only cpu-only is enforceable on Core AI.
