@@ -1,5 +1,6 @@
 package org.dynamisengine.npu;
 
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -23,7 +24,20 @@ final class Fixture {
     private Fixture() {
     }
 
+    /** Whether the build declared that the native bridge must be present (F10). */
+    static boolean bridgeExpected() {
+        return Boolean.getBoolean("dynamisnpu.bridge.expected");
+    }
+
+    /**
+     * Skips when the bridge is absent, unless the build expects it: then absence fails the test
+     * with the typed reason, so a missing bridge can never pass as a skipped suite (F10).
+     */
     static void assumeBridge() {
+        if (!NpuRuntime.isAvailable() && bridgeExpected()) {
+            fail("the native bridge is expected but unavailable: "
+                    + NpuRuntime.unavailableReason().map(Throwable::getMessage).orElse("no reason recorded"));
+        }
         assumeTrue(NpuRuntime.isAvailable(), "native bridge not available on this host");
     }
 

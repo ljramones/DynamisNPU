@@ -22,8 +22,9 @@ struct NativeCheck {
             switch args.first {
             case "inventory":
                 try inventory(assets: Array(args.dropFirst()))
-            case "run" where args.count == 4:
-                try await run(fixture: URL(filePath: args[1]), policy: args[2], out: URL(filePath: args[3]))
+            case "run", "run-aligned":
+                guard args.count == 4 else { fail("expected fixture, policy and output directory") }
+                try await run(fixture: URL(filePath: args[1]), policy: args[2], out: URL(filePath: args[3]), aligned: args[0] == "run-aligned")
             default:
                 fail("usage: npu-native-check inventory [asset ...] | run <fixture-dir> <policy> <out-dir>")
             }
@@ -191,14 +192,27 @@ struct NativeCheck {
         }
     }
 
-    static func run(fixture: URL, policy: String, out: URL) async throws {
+    static func run(fixture: URL, policy: String, out: URL, aligned: Bool) async throws {
         let manifest = try JSONSerialization.jsonObject(
             with: Data(contentsOf: fixture.appending(path: "fixture.json"))) as! [String: Any]
         let asset = fixture.appending(path: manifest["asset"] as! String)
         let functionName = manifest["function"] as! String
         let specialization = options(policy)
 
-        let model = try await AIModel(contentsOf: asset, options: specialization)
+        let model: AIModel
+        let source: String
+        if aligned {
+            if let cached = try AIModelCache.default.model(for: asset, options: specialization) {
+                model = cached
+                source = "cache"
+            } else {
+                model = try await AIModel.specialize(contentsOf: asset, options: specialization)
+                source = "specialized"
+            }
+        } else {
+            model = try await AIModel(contentsOf: asset, options: specialization)
+            source = "unknown"
+        }
         guard let function = try model.loadFunction(named: functionName) else {
             fail("function \(functionName) not found; have \(model.functionNames)")
         }
@@ -210,9 +224,11 @@ struct NativeCheck {
             let shape = spec["shape"] as! [Int]
             var array = NDArray(shape: shape, scalarType: scalarType(spec["dtype"] as! String))
             let bytes = try Data(contentsOf: fixture.appending(path: spec["file"] as! String))
+            guard bytes.count == shape.reduce(1, *) * elementSize(array.scalarType) else { fail("wrong input size") }
             let strides = fill(&array, from: bytes)
+            guard drain(array).0 == bytes else { fail("input storage readback differs") }
             inputs[name] = array
-            inputReport.append(["name": name, "shape": shape, "strides_elements": strides, "bytes_in": bytes.count])
+            inputReport.append(["name": name, "shape": shape, "strides_elements": strides, "bytes_in": bytes.count, "dtype": spec["dtype"]!, "readback_equal": true])
         }
 
         var outputs = try await function.run(inputs: inputs)
@@ -235,6 +251,9 @@ struct NativeCheck {
             "fixture": manifest["fixture"] as Any,
             "function": functionName,
             "policy": policy,
+            "specialization_source": source,
+            "load_path": aligned ? "cache-then-specialize" : "automatic",
+            "precision": "provider default",
             "requested_allowed_kinds": specialization.allowedComputeUnitKinds.map(kindName).sorted(),
             "requested_preferred_kind": specialization.preferredComputeUnitKind.map(kindName) as Any,
             "runtime": runtimeFacts(),
