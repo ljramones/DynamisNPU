@@ -385,6 +385,35 @@ expect(String(cString: lastErrorMessage()) == "x", "message recorded on this thr
 expect(guarded { Status.ok } == Status.ok && lastStatus() == Status.ok && String(cString: lastErrorMessage()).isEmpty,
        "success clears status and message")
 
+// MARK: - N2 corrections, finding A: exact names across the C ABI
+
+func decoded(_ bytes: [UInt8]) -> (Int32, String?) {
+    var result: String?
+    let status = code {
+        result = try (bytes + [0]).withUnsafeBufferPointer { buffer in
+            try buffer.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buffer.count) {
+                try decodedName($0, "input name")
+            }
+        }
+    }
+    return (status, result)
+}
+
+expect(decoded(Array("x".utf8)) == (Status.ok, "x"), "an ASCII name decodes unchanged")
+expect(decoded(Array("Résumé-λ_\u{1F600}".utf8)) == (Status.ok, "Résumé-λ_\u{1F600}"),
+       "a valid non-ASCII name decodes unchanged")
+expect(decoded(Array("X".utf8)).1 != "x", "decoding keeps case")
+expect(decoded(Array(" x\t".utf8)) == (Status.ok, " x\t"), "decoding trims nothing")
+expect(decoded([0x78, 0xFF]).0 == Status.invalidArgument, "an invalid UTF-8 byte is INVALID_ARGUMENT, not U+FFFD")
+expect(decoded([0x78, 0xC3]).0 == Status.invalidArgument, "a truncated UTF-8 sequence is INVALID_ARGUMENT")
+expect(decoded([0xED, 0xA0, 0x80]).0 == Status.invalidArgument, "an encoded surrogate (CESU) is INVALID_ARGUMENT")
+expect(decoded([0xC0, 0xAF]).0 == Status.invalidArgument, "an overlong encoding is INVALID_ARGUMENT")
+expect(code { _ = try decodedName(nil, "input name") } == Status.invalidArgument, "a null name is INVALID_ARGUMENT")
+expect((try? exportable("y")) == "y", "a declared name without U+0000 is exported unchanged")
+expect(code { _ = try exportable("y\u{0}suffix") } == Status.unsupported,
+       "a declared name containing U+0000 is UNSUPPORTED, never truncated")
+expect(code { _ = try exportable("\u{0}") } == Status.unsupported, "a declared name of U+0000 alone is UNSUPPORTED")
+
 // MARK: - N2 carryover 1: the layout rule cases shared with the Java boundary
 
 /// Runs src/test/resources/n2/layout-cases.tsv (the path is the first argument) through

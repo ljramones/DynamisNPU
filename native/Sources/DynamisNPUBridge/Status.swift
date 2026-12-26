@@ -132,6 +132,27 @@ func string(_ pointer: UnsafePointer<CChar>?, _ what: String) throws -> String {
     return String(cString: pointer)
 }
 
+/// An incoming function or binding name, decoded exactly (N2 corrections, finding A): ill-formed
+/// UTF-8 is INVALID_ARGUMENT instead of being repaired with U+FFFD, so a name is never matched to
+/// a declared name it does not equal byte for byte. A C string cannot carry U+0000, so every name
+/// that arrives here has none; the Java layer refuses such names before they are converted.
+func decodedName(_ pointer: UnsafePointer<CChar>?, _ what: String) throws -> String {
+    guard let pointer else { throw BridgeError(Status.invalidArgument, "null \(what)") }
+    guard let decoded = String(validatingCString: pointer) else {
+        throw BridgeError(Status.invalidArgument, "\(what) is not well-formed UTF-8")
+    }
+    return decoded
+}
+
+/// A declared function or binding name as the C ABI will return it: refused with UNSUPPORTED if it
+/// contains U+0000, which a C string would end at, so a caller could never name it exactly.
+func exportable(_ value: String) throws -> String {
+    if value.utf8.contains(0) {
+        throw BridgeError(Status.unsupported, "a declared name contains U+0000, which the C ABI cannot carry")
+    }
+    return value
+}
+
 /// A non-null, naturally aligned pointer, or INVALID_ARGUMENT before any access.
 func aligned<T>(_ pointer: UnsafeMutablePointer<T>?, _ what: String) throws -> UnsafeMutablePointer<T> {
     guard let pointer else { throw BridgeError(Status.invalidArgument, "null \(what)") }

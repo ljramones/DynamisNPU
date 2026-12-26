@@ -282,6 +282,8 @@ class FindingReproductionTest {
         int untouched = 0;
         int partial = 0;
         int interrupts = 0;
+        int exact = 0;
+        int oneShort = 0;
         List<String> wrong = new ArrayList<>();
         List<Long> prefixes = new ArrayList<>();
         try (NpuModel model = TestHooks.transportModel(BIG_SPEC); NpuSession session = model.openSession("main");
@@ -356,6 +358,11 @@ class FindingReproductionTest {
                         prefixes.add(prefix);
                     }
                     long shortBy = prefix * width - copied;
+                    if (shortBy == 0) {
+                        exact++;
+                    } else if (shortBy == width) {
+                        oneShort++;
+                    }
                     if (shortBy != 0 && shortBy != width) {
                         wrong.add("trial " + t + ": " + prefix + " elements (" + prefix * width
                                 + " bytes) written, the ledger counts " + copied + " Java bytes for the failed attempt");
@@ -370,7 +377,7 @@ class FindingReproductionTest {
         record("B\treadOutput(String, TensorView) transposed [256,256] float32, destination arena closed by another thread"
                 + "\t" + trials + " trials\tcomplete " + complete + ", untouched " + untouched + ", written prefix " + partial
                 + " (elements " + minPrefix + ".." + maxPrefix + " of " + n + ")\tinterrupt status left by the JDK's close "
-                + interrupts + "\tledger mismatches " + wrong.stream().filter(w -> w.contains("ledger")).count()
+                + interrupts + "\tledger exact " + exact + ", one element short " + oneShort + "\tledger mismatches " + wrong.stream().filter(w -> w.contains("ledger")).count()
                 + "\tother defects " + wrong.stream().filter(w -> !w.contains("ledger")).count());
         assertThat(wrong).as("B: written prefixes and their accounting").isEmpty();
     }

@@ -137,13 +137,13 @@ class RealStorageTransportTest {
             TransferLedger ledger = session.transferLedger();
             assertThat(ledger.entry("x", Direction.INPUT, Route.VIEW)).isEqualTo(new TransferLedger.Entry("x",
                     Direction.INPUT, Route.VIEW, 0, 1, 1, 4096, extent, 4096,
-                    LedgerLifetimeTest.inputTemporaries("x", transposed.shape().length), 4096, 0));
+                    LedgerLifetimeTest.inputTemporaries("x", transposed.shape().length), 4096, 0, 4096, 0, 0));
             assertThat(ledger.entry("y", Direction.OUTPUT, Route.VIEW)).isEqualTo(new TransferLedger.Entry("y",
                     Direction.OUTPUT, Route.VIEW, 0, 1, 1, 2048, 2048, 2048, LedgerLifetimeTest.outputTemporaries("y"),
-                    2048, 0));
+                    2048, 0, 2048, 0, 0));
             assertThat(ledger.entry("top", Direction.OUTPUT, Route.TENSOR)).isEqualTo(new TransferLedger.Entry("top",
                     Direction.OUTPUT, Route.TENSOR, 0, 1, 1, 64, 64, 64, LedgerLifetimeTest.outputTemporaries("top"),
-                    64, 64));
+                    64, 64, 64, 0, 0));
 
             Map<String, Object> report = Json.parseObject(session.reportJson());
             TransportFixtures.evidence("n2-4-real-model-report.json", List.of(Json.write(report)));

@@ -141,21 +141,22 @@ class LedgerLifetimeTest {
             assertThat(status).isEqualTo(NpuException.Code.BUFFER_TOO_SMALL.status());
 
             // Expectations from the sequence above. Fields: refused, attempts, completed, logical, accessible
-            // extent, staging, temporaries, Java bytes copied, heap bytes.
+            // extent, staging, temporaries, Java bytes copied, heap bytes, bridge bytes, partial bytes, interrupted
+            // copies. Bridge bytes count only the native copies that succeeded.
             long inTmp = inputTemporaries("x", SHAPE.length);
             long outTmp = outputTemporaries("y");
             long transposedExtent = TransportFixtures.referenceExtent(SHAPE, tStrides, 0, 4);
             TransferLedger ledger = session.transferLedger();
             // Steps 1 and 4: two staged tensors, the second refused by the bridge after staging.
             expectEntry(ledger, new Entry("x", Direction.INPUT, Route.TENSOR, 0, 2, 1, 24 + 20, 24 + 20, 24 + 20,
-                    2 * inTmp, 24 + 20, 0));
+                    2 * inTmp, 24 + 20, 0, 24, 0, 0));
             // Steps 2 and 3: one gathered view, one view refused by Java before any allocation.
             expectEntry(ledger, new Entry("x", Direction.INPUT, Route.VIEW, 1, 1, 1, 24, transposedExtent, 24, inTmp,
-                    24, 0));
+                    24, 0, 24, 0, 0));
             // Steps 5 and 7: one scattered read, one refused after the descriptor call (its temporaries count).
-            expectEntry(ledger, new Entry("y", Direction.OUTPUT, Route.VIEW, 1, 1, 1, 24, 24, 24, 2 * outTmp, 24, 0));
+            expectEntry(ledger, new Entry("y", Direction.OUTPUT, Route.VIEW, 1, 1, 1, 24, 24, 24, 2 * outTmp, 24, 0, 24, 0, 0));
             // Step 6: two heap reads, each a new 24-byte array.
-            expectEntry(ledger, new Entry("y", Direction.OUTPUT, Route.TENSOR, 0, 2, 2, 48, 48, 48, 2 * outTmp, 48, 48));
+            expectEntry(ledger, new Entry("y", Direction.OUTPUT, Route.TENSOR, 0, 2, 2, 48, 48, 48, 2 * outTmp, 48, 48, 48, 0, 0));
             assertThat(ledger.entries()).hasSize(4);
 
             Map<String, Object> report = Json.parseObject(session.reportJson());
@@ -223,9 +224,9 @@ class LedgerLifetimeTest {
 
             long inTmp = inputTemporaries("x", SHAPE.length);
             TransferLedger ledger = session.transferLedger();
-            expectEntry(ledger, new Entry("x", Direction.INPUT, Route.VIEW, 1, 2, 1, 48, 48, 48, 2 * inTmp, 48, 0));
+            expectEntry(ledger, new Entry("x", Direction.INPUT, Route.VIEW, 1, 2, 1, 48, 48, 48, 2 * inTmp, 48, 0, 24, 0, 0));
             expectEntry(ledger, new Entry("y", Direction.OUTPUT, Route.TENSOR, 0, 2, 2, 48, 48, 48,
-                    2 * outputTemporaries("y"), 48, 48));
+                    2 * outputTemporaries("y"), 48, 48, 48, 0, 0));
             Map<String, Object> report = Json.parseObject(session.reportJson());
             EVIDENCE.add("partial\t" + Json.write(report));
             assertThat(num(report, "input_storage_allocations")).isEqualTo(2);

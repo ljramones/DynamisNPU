@@ -247,24 +247,65 @@ public final class TensorView {
         }
     }
 
+    /**
+     * Bytes a copy between a view and dense staging has moved in steps that completed (N2
+     * corrections, finding B). After a failed copy it holds the progress made before the failure:
+     * <ul>
+     *   <li>a row-major view is copied in one bulk step, so its progress is all or nothing as far as
+     *       this count can tell: a failed bulk step counts 0 bytes, whatever the JDK moved inside it;
+     *   <li>any other view is copied one element per step, in row-major element order, so the count is
+     *       exact for elements whose step returned. When the caller's arena is closed concurrently, the
+     *       JDK can stop the copy with an exception raised after an element's access but before its step
+     *       returns; that element is not counted, so the count may be one element short.
+     * </ul>
+     * Not shared between threads: each copy has its own.
+     */
+    static final class Moved {
+        long bytes;
+    }
+
     /** Copies the view's elements, in row-major order, densely into {@code dense} from offset 0. */
     void gatherTo(MemorySegment dense) {
+        gatherTo(dense, new Moved());
+    }
+
+    /** As {@link #gatherTo(MemorySegment)}, recording progress in {@code moved} as each step completes. */
+    void gatherTo(MemorySegment dense, Moved moved) {
         if (rowMajor) {
             MemorySegment.copy(segment, byteOffset, dense, 0, denseBytes);
+            moved.bytes = denseBytes;
             return;
         }
         int width = type.byteSize();
-        walk((linear, offset) -> MemorySegment.copy(segment, offset, dense, linear * width, width));
+        walk((linear, offset) -> {
+            MemorySegment.copy(segment, offset, dense, linear * width, width);
+            moved.bytes += width;
+            CopySeam.afterElement(false, linear + 1);
+        });
     }
 
     /** Copies dense row-major bytes from {@code dense} into the view's elements. */
     void scatterFrom(MemorySegment dense) {
+        scatterFrom(dense, new Moved());
+    }
+
+    /**
+     * As {@link #scatterFrom(MemorySegment)}, recording progress in {@code moved} as each step
+     * completes. Elements are written in row-major element order, so a copy that fails part-way has
+     * written exactly the elements before the failing one (see {@link Moved} for what the count sees).
+     */
+    void scatterFrom(MemorySegment dense, Moved moved) {
         if (rowMajor) {
             MemorySegment.copy(dense, 0, segment, byteOffset, denseBytes);
+            moved.bytes = denseBytes;
             return;
         }
         int width = type.byteSize();
-        walk((linear, offset) -> MemorySegment.copy(dense, linear * width, segment, offset, width));
+        walk((linear, offset) -> {
+            MemorySegment.copy(dense, linear * width, segment, offset, width);
+            moved.bytes += width;
+            CopySeam.afterElement(true, linear + 1);
+        });
     }
 
     @FunctionalInterface

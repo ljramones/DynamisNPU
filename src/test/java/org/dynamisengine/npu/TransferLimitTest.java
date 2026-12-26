@@ -114,7 +114,7 @@ class TransferLimitTest {
             assertThat(e.code()).isEqualTo(NpuException.Code.UNSUPPORTED);
             assertThat(after).as("{set_input, descriptor, read_output} calls").containsExactly(before);
             assertThat(session.transferLedger().entry("d", Direction.INPUT, Route.VIEW))
-                    .isEqualTo(new Entry("d", Direction.INPUT, Route.VIEW, 1, 0, 0, 0, 0, 0, 0, 0, 0));
+                    .isEqualTo(new Entry("d", Direction.INPUT, Route.VIEW, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
             Map<String, Object> report = Json.parseObject(session.reportJson());
             assertThat(LedgerLifetimeTest.num(report, "input_writes")).isZero();
             assertThat(LedgerLifetimeTest.num(report, "input_storage_allocations")).isZero();

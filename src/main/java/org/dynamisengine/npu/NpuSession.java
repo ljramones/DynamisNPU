@@ -44,6 +44,17 @@ import java.util.function.Supplier;
  * throws {@link NpuException.Code#CLOSED}. An {@link #await()} that is blocked counts as a call
  * in progress.
  *
+ * <p>Binding names: every method that takes a binding name resolves it against the function's
+ * declared inputs or outputs, for its direction, before it stages anything or makes any native
+ * call. A name matches only a declared name equal to it as a Java string: case-sensitive, and never
+ * trimmed, normalized, replaced or truncated. A name the C ABI could not carry unchanged is
+ * {@link NpuException.Code#INVALID_ARGUMENT}: one that contains U+0000 (a C string would end there,
+ * so x followed by U+0000 and a suffix would otherwise reach x), or an unpaired surrogate (UTF-8
+ * cannot encode it).
+ * Any other name that is not declared for the direction, including a name of the other direction,
+ * is {@link NpuException.Code#NOT_FOUND}. A refusal is recorded in the {@link TransferLedger} under
+ * the name given.
+ *
  * <p>Inputs: an input set with {@link #setInput} stays installed until it is set again or the
  * session closes, so a sequence of separate calls may reuse inputs from an earlier run. {@link #run}
  * never does: it validates a complete request before writing anything and writes every input
@@ -85,32 +96,40 @@ public final class NpuSession implements AutoCloseable {
         return signature;
     }
 
-    /** Copies {@code tensor} into the named input. Type, shape and size must match exactly. */
+    /**
+     * Copies {@code tensor} into the named input. Type, shape and size must match exactly. Checked
+     * before anything is staged or any native call, in this order: the rank is at most 8
+     * ({@link NpuException.Code#SHAPE_MISMATCH}), the payload is within the per-transfer limit
+     * ({@link NpuException.Code#UNSUPPORTED}), and the name is well formed
+     * ({@link NpuException.Code#INVALID_ARGUMENT}, see "Binding names" above) and exactly a declared input
+     * ({@link NpuException.Code#NOT_FOUND}). The bridge then checks the type, shape and byte count.
+     */
     public void setInput(String name, Tensor tensor) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(tensor, "tensor");
+        String what = "set input " + name;
         TransferLedger.Direction in = TransferLedger.Direction.INPUT;
         TransferLedger.Route route = TransferLedger.Route.TENSOR;
-        ownedRun("set input " + name, () -> guard.run(session -> {
-            long staging = 0;
-            CountingArena arena = new CountingArena();
-            try (arena) {
-                long[] shape = tensor.shape();
+        ownedRun(what, () -> guard.run(session -> {
+            long[] shape = tensor.shape();
+            byte[] bytes = tensor.bytesUnsafe();
+            try {
                 if (shape.length > NativeBridge.MAX_RANK) {
-                    ledger.refused(name, in, route);
                     throw new NpuException(NpuException.Code.SHAPE_MISMATCH,
                             "input " + name + " has rank " + shape.length + "; at most " + NativeBridge.MAX_RANK);
                 }
+                requireWithinBound(what, bytes.length);
+                inputSpec(what, name);
+            } catch (RuntimeException e) {
+                ledger.refused(name, in, route);
+                throw e;
+            }
+            long staging = 0;
+            CountingArena arena = new CountingArena();
+            try (arena) {
                 MemorySegment dims = arena.allocate(JAVA_LONG, Math.max(1, shape.length));
                 for (int d = 0; d < shape.length; d++) {
                     dims.setAtIndex(JAVA_LONG, d, shape[d]);
-                }
-                byte[] bytes = tensor.bytesUnsafe();
-                try {
-                    requireWithinBound("set input " + name, bytes.length);
-                } catch (NpuException e) {
-                    ledger.refused(name, in, route);
-                    throw e;
                 }
                 MemorySegment data = arena.allocate(Math.max(1, bytes.length), 16);
                 staging = data.byteSize();
@@ -118,7 +137,8 @@ public final class NpuSession implements AutoCloseable {
                 MemorySegment.copy(bytes, 0, data, JAVA_BYTE, 0, bytes.length);
                 ledger.copied(name, in, route, bytes.length, 0);
                 bridge.check(bridge.sessionSetInput(session, arena.allocateFrom(name), tensor.type().code(),
-                        shape.length, dims, data, bytes.length), "set input " + name);
+                        shape.length, dims, data, bytes.length), what);
+                ledger.bridged(name, in, route, bytes.length);
                 ledger.completed(name, in, route);
             } finally {
                 ledger.temporary(name, in, route, arena.requested() - staging);
@@ -128,7 +148,8 @@ public final class NpuSession implements AutoCloseable {
 
     /**
      * Copies the elements of a strided caller view into the named input (N2). Checked before any
-     * native call, in this order: the input exists ({@link NpuException.Code#NOT_FOUND}), its declared
+     * native call, in this order: the name is well formed ({@link NpuException.Code#INVALID_ARGUMENT}, see
+     * "Binding names" above) and is exactly a declared input ({@link NpuException.Code#NOT_FOUND}), its declared
      * type can be transferred ({@link NpuException.Code#UNSUPPORTED}) and equals the view's
      * ({@link NpuException.Code#TYPE_MISMATCH}), the rank and every dimension match, dimensions are
      * positive and a dynamic dimension accepts any positive size ({@link NpuException.Code#SHAPE_MISMATCH}),
@@ -136,9 +157,12 @@ public final class NpuSession implements AutoCloseable {
      * ({@link NpuException.Code#INVALID_ARGUMENT}). A dense payload of more than 2,147,483,639 bytes,
      * the N2 per-transfer limit (a policy applied to the dense payload, not to the view's
      * extent), is {@link NpuException.Code#UNSUPPORTED}. The view is then gathered into a confined arena and
-     * handed to the bridge, which validates it again. After this returns, the caller may change
-     * or release the view's memory. A low-level sequence that fails part way must set every input
-     * again before {@link #submit()} (see {@link #run}).
+     * handed to the bridge, which validates it again. The view's memory must stay valid until this
+     * returns; if another thread closes its arena during the gather, the call fails with
+     * {@link NpuException.Code#INVALID_ARGUMENT}, the bridge is not called and the input keeps its
+     * previous value (the ledger counts the gathered bytes as partial, see {@link TransferLedger}). After
+     * this returns, the caller may change or release the view's memory. A low-level sequence that fails
+     * part way must set every input again before {@link #submit()} (see {@link #run}).
      */
     public void setInput(String name, TensorView view) {
         Objects.requireNonNull(name, "name");
@@ -168,10 +192,11 @@ public final class NpuSession implements AutoCloseable {
                 MemorySegment data = arena.allocate(Math.max(1, dense), 16);
                 staging = data.byteSize();
                 ledger.staged(name, in, route, dense, view.extentBytes(), staging);
-                callerMemory(what, () -> view.gatherTo(data));
-                ledger.copied(name, in, route, dense, 0);
+                // A gather that fails is never followed by the native call: the binding keeps its value.
+                callerMemory(what, name, in, route, dense, moved -> view.gatherTo(data, moved));
                 bridge.check(bridge.sessionSetInput(session, arena.allocateFrom(name), view.type().code(),
                         shape.length, dims, data, dense), what);
+                ledger.bridged(name, in, route, dense);
                 ledger.completed(name, in, route);
             } finally {
                 ledger.temporary(name, in, route, arena.requested() - staging);
@@ -181,12 +206,25 @@ public final class NpuSession implements AutoCloseable {
 
     /**
      * Copies one output of the last completed run into a strided caller view (N2). Before any native
-     * call the view must be writable ({@link TensorView#requireWritable()}) and its dense payload
-     * within the per-transfer limit of 2,147,483,639 bytes (else {@link NpuException.Code#UNSUPPORTED}). The output's type and
+     * call the view must be writable ({@link TensorView#requireWritable()}), its dense payload
+     * within the per-transfer limit of 2,147,483,639 bytes (else {@link NpuException.Code#UNSUPPORTED}),
+     * and the name well formed ({@link NpuException.Code#INVALID_ARGUMENT}, see "Binding names" above) and
+     * exactly a declared output ({@link NpuException.Code#NOT_FOUND}). The output's type and
      * shape must then equal the view's ({@link NpuException.Code#TYPE_MISMATCH},
-     * {@link NpuException.Code#SHAPE_MISMATCH}). The view is written only after the bridge's copy
-     * succeeded; on any failure it is unchanged. Its contents stay valid after later runs and after
-     * the session and model close: they are the caller's memory.
+     * {@link NpuException.Code#SHAPE_MISMATCH}).
+     *
+     * <p>The view is written only after the bridge's copy succeeded. Every failure before that first
+     * write leaves it unchanged: a refused request, memory not usable when the call starts, a
+     * descriptor mismatch and a failure of the bridge. The view's memory must stay valid until the
+     * call returns. If another thread closes the view's arena while it is being written, the call fails
+     * with {@link NpuException.Code#INVALID_ARGUMENT} and nothing is written after the close, but the
+     * elements written before it are not undone: they are a prefix in row-major element order (a
+     * row-major view is written by one bulk copy). The memory is then reachable only through another
+     * segment over it, such as one a restricted method like {@link MemorySegment#reinterpret(long)}
+     * made. The ledger counts such bytes as partial ({@link TransferLedger}). To recover, read the
+     * output again into valid memory: the result stays unchanged until the next run. The thread's
+     * interrupt status is not changed. The view's contents stay valid after later runs and after the
+     * session and model close: they are the caller's memory.
      */
     public void readOutput(String name, TensorView destination) {
         Objects.requireNonNull(name, "name");
@@ -198,6 +236,7 @@ public final class NpuSession implements AutoCloseable {
             try {
                 destination.requireWritable();
                 requireWithinBound(what, destination.denseBytes());
+                outputSpec(what, name);
             } catch (RuntimeException e) {
                 ledger.refused(name, out, route);
                 throw e;
@@ -242,8 +281,9 @@ public final class NpuSession implements AutoCloseable {
                 staging = scratch.byteSize();
                 ledger.staged(name, out, route, size, destination.extentBytes(), staging);
                 bridge.check(bridge.sessionReadOutput(session, cName, scratch, size), what);
-                callerMemory(what, () -> destination.scatterFrom(scratch));
-                ledger.copied(name, out, route, size, 0);
+                ledger.bridged(name, out, route, size);
+                // The first write to the caller's view: every refusal above leaves it unchanged.
+                callerMemory(what, name, out, route, size, moved -> destination.scatterFrom(scratch, moved));
                 ledger.completed(name, out, route);
             } finally {
                 ledger.temporary(name, out, route, arena.requested() - staging);
@@ -253,11 +293,18 @@ public final class NpuSession implements AutoCloseable {
 
     /**
      * The N2 per-transfer limit, 2,147,483,639 bytes (2^31 - 9): a policy of this library, applied
-     * by Java before any native call to the dense payload of one transfer (element count times
-     * width), which is also the size of its staging allocation. It applies to every route: a
-     * {@link Tensor} or a {@link TensorView} input, a view or a heap read of an output.
+     * by Java to the dense payload of one transfer (element count times width), which is also the
+     * size of its staging allocation. It applies to every route: a {@link Tensor} or a
+     * {@link TensorView} input, a view or a heap read of an output. Where the payload is known from
+     * the request (both inputs, and a view read, whose size is the view's) it is checked before any
+     * native call. A heap read ({@link #output(String)}) does not know the size until the output's
+     * descriptor is queried, so it is checked after that one descriptor call and before any staging
+     * or read. The value is {@code Integer.MAX_VALUE - 8}, the array length the JDK's own
+     * collections treat as the largest safe request (some JVMs reserve header words in an array).
+     * It was chosen so the heap routes, which hold the payload in one Java array, and the view
+     * routes share one bound.
      *
-     * <p>It is not derived from, and does not replace, the other limits a transfer meets: the JVM's
+     * <p>It does not replace the other limits a transfer meets: the JVM's
      * array limit (a {@link Tensor} holds one byte array, so its route is bounded by that limit as
      * well); the capacity of a caller's {@link java.lang.foreign.MemorySegment}, which is a 64-bit
      * size and is not limited by this policy, so a view's strided extent may exceed it while its
@@ -309,13 +356,24 @@ public final class NpuSession implements AutoCloseable {
 
     /**
      * Copies one output of the last completed run. Its shape, type and bytes come from the same
-     * result: no run can complete on this session while the call owns it.
+     * result: no run can complete on this session while the call owns it. The name must be well
+     * formed ({@link NpuException.Code#INVALID_ARGUMENT}) and exactly a declared output
+     * ({@link NpuException.Code#NOT_FOUND}), checked before any native call (see "Binding names"
+     * above). The output's size is known only from its descriptor, so a payload above the
+     * per-transfer limit is {@link NpuException.Code#UNSUPPORTED} after that one descriptor call,
+     * before anything is staged or read.
      */
     public Tensor output(String name) {
         Objects.requireNonNull(name, "name");
         TransferLedger.Direction out = TransferLedger.Direction.OUTPUT;
         TransferLedger.Route route = TransferLedger.Route.TENSOR;
         return owned("read output " + name, () -> guard.call(session -> {
+            try {
+                outputSpec("read output " + name, name);
+            } catch (RuntimeException e) {
+                ledger.refused(name, out, route);
+                throw e;
+            }
             long staging = 0;
             CountingArena arena = new CountingArena();
             try (arena) {
@@ -350,6 +408,7 @@ public final class NpuSession implements AutoCloseable {
                 staging = scratch.byteSize();
                 ledger.staged(name, out, route, size, size, staging);
                 bridge.check(bridge.sessionReadOutput(session, cName, scratch, size), "read output " + name);
+                ledger.bridged(name, out, route, size);
                 byte[] bytes = scratch.asSlice(0, size).toArray(JAVA_BYTE);
                 ledger.copied(name, out, route, size, size);
                 ledger.completed(name, out, route);
@@ -374,8 +433,11 @@ public final class NpuSession implements AutoCloseable {
      * nothing, on a fresh or a reused session alike, and throws:
      * <ul>
      *   <li>{@link NpuException.Code#INVALID_ARGUMENT} for a null name or tensor, a name given
-     *       twice, a missing input, or a byte count that does not match the shape;
-     *   <li>{@link NpuException.Code#NOT_FOUND} for a name the function has no input for;
+     *       twice, a name containing U+0000 or an unpaired surrogate (see "Binding names" above;
+     *       checked before undeclared names), a missing input, or a byte count that does not match
+     *       the shape;
+     *   <li>{@link NpuException.Code#NOT_FOUND} for a name that is not exactly one of the function's
+     *       inputs;
      *   <li>{@link NpuException.Code#UNSUPPORTED} for an input whose declared type ABI 2 cannot
      *       transfer;
      *   <li>{@link NpuException.Code#TYPE_MISMATCH} for another scalar type;
@@ -447,6 +509,7 @@ public final class NpuSession implements AutoCloseable {
             declared.add(spec.name());
         }
         for (String name : request.keySet()) {
+            BindingNames.requireWellFormed(what, "input", name);
             if (!declared.contains(name)) {
                 throw new NpuException(NpuException.Code.NOT_FOUND,
                         what + ": the function has no input " + name + "; its inputs are " + declared);
@@ -471,14 +534,28 @@ public final class NpuSession implements AutoCloseable {
         }
     }
 
+    /** The declared input named exactly {@code name} (see {@link BindingNames}). */
     private TensorSpec inputSpec(String what, String name) {
-        for (TensorSpec spec : signature.inputs()) {
+        return declared(what, name, "input", signature.inputs(), signature.outputs());
+    }
+
+    /** The declared output named exactly {@code name} (see {@link BindingNames}). */
+    private TensorSpec outputSpec(String what, String name) {
+        return declared(what, name, "output", signature.outputs(), signature.inputs());
+    }
+
+    private static TensorSpec declared(String what, String name, String kind, List<TensorSpec> specs,
+                                       List<TensorSpec> otherDirection) {
+        BindingNames.requireWellFormed(what, kind, name);
+        for (TensorSpec spec : specs) {
             if (spec.name().equals(name)) {
                 return spec;
             }
         }
-        throw new NpuException(NpuException.Code.NOT_FOUND, what + ": the function has no input " + name
-                + "; its inputs are " + signature.inputs().stream().map(TensorSpec::name).toList());
+        boolean other = otherDirection.stream().anyMatch(spec -> spec.name().equals(name));
+        throw new NpuException(NpuException.Code.NOT_FOUND, what + ": the function has no " + kind + " " + name
+                + (other ? " (it is declared in the other direction)" : "") + "; its " + kind + "s are "
+                + specs.stream().map(TensorSpec::name).toList());
     }
 
     /**
@@ -521,15 +598,29 @@ public final class NpuSession implements AutoCloseable {
     }
 
     /**
-     * Runs a copy to or from caller memory. A caller arena closed by another thread during the copy,
-     * or memory confined to another thread, is a typed {@link NpuException.Code#INVALID_ARGUMENT}.
+     * One Java copy between a caller view and staging, booked as it went (finding B): the bytes of
+     * its completed steps are counted even when it fails, and a failure after it began is counted
+     * as interrupted. A caller arena closed, or a segment made inaccessible to this thread, during
+     * the copy is {@link NpuException.Code#INVALID_ARGUMENT}. The thread's interrupt status is left as
+     * it is.
      */
-    private static void callerMemory(String what, Runnable copy) {
+    private void callerMemory(String what, String name, TransferLedger.Direction direction,
+                              TransferLedger.Route route, long dense,
+                              java.util.function.Consumer<TensorView.Moved> copy) {
+        TensorView.Moved moved = new TensorView.Moved();
+        boolean finished = false;
         try {
-            copy.run();
+            copy.accept(moved);
+            finished = true;
         } catch (IllegalStateException | WrongThreadException e) {
-            throw new NpuException(NpuException.Code.INVALID_ARGUMENT,
-                    what + ": the caller's memory became inaccessible during the copy (" + e.getMessage() + ")", e);
+            throw new NpuException(NpuException.Code.INVALID_ARGUMENT, what
+                    + ": the caller's memory became inaccessible during the copy, after " + moved.bytes + " of "
+                    + dense + " bytes in completed steps (" + e.getMessage() + ")", e);
+        } finally {
+            ledger.copied(name, direction, route, moved.bytes, 0);
+            if (!finished) {
+                ledger.interrupted(name, direction, route, moved.bytes);
+            }
         }
     }
 

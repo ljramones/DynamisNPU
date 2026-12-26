@@ -75,7 +75,7 @@ final class ModelBox: @unchecked Sendable {
     func cString(_ value: String) throws -> UnsafePointer<CChar> {
         try lock.withLock {
             if let existing = cStrings[value] { return UnsafePointer(existing) }
-            guard let copy = strdup(value) else { throw BridgeError(Status.unavailable, "out of memory") }
+            guard let copy = strdup(try exportable(value)) else { throw BridgeError(Status.unavailable, "out of memory") }
             cStrings[value] = copy
             return UnsafePointer(copy)
         }
@@ -291,7 +291,7 @@ public func dnpu_model_count_values(_ handle: UnsafeMutableRawPointer?, _ functi
     guarded {
         let count = try aligned(count, "count pointer")
         count.pointee = -1
-        let function = try string(function, "function name")
+        let function = try decodedName(function, "function name")
         try ValueKind.check(kind)
         try registry.withLease(UInt(handle: handle), .model, as: ModelBox.self) { box in
             count.pointee = Int32(clamping: try box.backend.valueNames(function, kind).count)
@@ -307,7 +307,7 @@ public func dnpu_model_get_value_name(_ handle: UnsafeMutableRawPointer?, _ func
     guarded {
         let name = try aligned(name, "name out-pointer")
         name.pointee = nil
-        let function = try string(function, "function name")
+        let function = try decodedName(function, "function name")
         try ValueKind.check(kind)
         try registry.withLease(UInt(handle: handle), .model, as: ModelBox.self) { box in
             let all = try box.backend.valueNames(function, kind)
@@ -329,8 +329,8 @@ public func dnpu_model_value_descriptor(_ handle: UnsafeMutableRawPointer?, _ fu
         let scalarType = try aligned(scalarType, "scalar_type pointer")
         let rank = try aligned(rank, "rank pointer")
         let shape = try alignedIfPresent(shape, "shape pointer")
-        let function = try string(function, "function name")
-        let name = try string(name, "value name")
+        let function = try decodedName(function, "function name")
+        let name = try decodedName(name, "value name")
         try ValueKind.check(kind)
         return try registry.withLease(UInt(handle: handle), .model, as: ModelBox.self) { box in
             let spec = try box.backend.valueSpec(function, kind, name)
@@ -363,7 +363,7 @@ func openSession(_ model: UnsafeMutableRawPointer?, _ function: UnsafePointer<CC
                  _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>?) throws -> Int32 {
     let out = try aligned(out, "session out-pointer")
     out.pointee = nil
-    let name = try string(function, "function name")
+    let name = try decodedName(function, "function name")
     let modelRaw = UInt(handle: model)
     let raw = try registry.withLease(modelRaw, .model, as: ModelBox.self) { box in
         let backend = try box.backend.openFunction(name)   // may block (loads the function)
@@ -389,7 +389,7 @@ public func dnpu_session_set_input(_ handle: UnsafeMutableRawPointer?, _ name: U
                                    _ data: UnsafeRawPointer?, _ byteCount: UInt64) -> Int32 {
     guarded {
         try registry.withLease(UInt(handle: handle), .session, as: SessionBox.self) { session in
-            let name = try string(name, "input name")
+            let name = try decodedName(name, "input name")
             guard session.function.inputNames.contains(name) else {
                 throw BridgeError(Status.notFound,
                                   "'\(session.functionName)' has no input '\(name)'; inputs are \(session.function.inputNames)")
@@ -588,7 +588,7 @@ public func dnpu_session_output_descriptor(_ handle: UnsafeMutableRawPointer?, _
         let rank = try aligned(rank, "rank pointer")
         let byteCount = try aligned(byteCount, "byte_count pointer")
         let shape = try alignedIfPresent(shape, "shape pointer")
-        let name = try string(name, "output name")
+        let name = try decodedName(name, "output name")
         return try registry.withLease(UInt(handle: handle), .session, as: SessionBox.self) { session in
             let (array, record): (NDArray, ValueRecord) = try session.lock.withLock {
                 guard session.isIdle else { throw BridgeError(Status.busy, "a run is pending") }
@@ -616,7 +616,7 @@ public func dnpu_session_output_descriptor(_ handle: UnsafeMutableRawPointer?, _
 public func dnpu_session_read_output(_ handle: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?,
                                      _ destination: UnsafeMutableRawPointer?, _ capacity: UInt64) -> Int32 {
     guarded {
-        let name = try string(name, "output name")
+        let name = try decodedName(name, "output name")
         return try registry.withLease(UInt(handle: handle), .session, as: SessionBox.self) { session in
             TestHook.reach(.readOutputBegin)
             // One snapshot under the session lock: the array, its record and

@@ -46,7 +46,10 @@ public final class NpuModel implements AutoCloseable {
                 bridge.check(bridge.modelGetFunctionName(handle, i, namePointer), "dnpu_model_get_function_name");
                 String name = NativeBridge.readCString(namePointer.get(ADDRESS, 0));
                 names.add(name);
-                described.put(name, describe(handle, name));
+                // Names are resolved exactly (BindingNames): two functions with one name would be ambiguous.
+                if (described.put(name, describe(handle, name)) != null) {
+                    throw new NpuException(NpuException.Code.UNSUPPORTED, "the model declares function " + name + " twice");
+                }
             }
             this.functionNames = List.copyOf(names);
             this.signatures = Map.copyOf(described);
@@ -78,6 +81,12 @@ public final class NpuModel implements AutoCloseable {
             bridge.check(bridge.modelGetValueName(model, fn, kind, i, namePointer), "dnpu_model_get_value_name");
             MemorySegment name = namePointer.get(ADDRESS, 0);
             String nameText = NativeBridge.readCString(name);
+            for (TensorSpec seen : specs) {
+                if (seen.name().equals(nameText)) {
+                    throw new NpuException(NpuException.Code.UNSUPPORTED, "the function declares value " + nameText
+                            + " twice in one direction");
+                }
+            }
             int status = bridge.modelValueDescriptor(model, fn, kind, name, type, rank, shape, NativeBridge.MAX_RANK);
             if (status == NpuException.Code.UNSUPPORTED.status()) {
                 specs.add(new TensorSpec(nameText, ScalarType.OTHER, List.of()));
