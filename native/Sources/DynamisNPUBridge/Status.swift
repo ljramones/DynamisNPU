@@ -214,3 +214,22 @@ func elementSize(_ code: Int32) -> Int? {
     default: nil
     }
 }
+
+/// Core AI can return nil for a known function or fail while resolving cached state.
+/// Serialize only function loading. Inference on independent sessions stays independent.
+enum FunctionLoading {
+    private static let lock = NSLock()
+
+    static func load<T>(_ name: String, from provider: () throws -> T?) throws -> T {
+        try lock.withLock {
+            do {
+                guard let value = try provider() else {
+                    throw BridgeError(Status.loadFailed, "provider returned nil loading declared function '\(name)'")
+                }
+                return value
+            } catch {
+                throw BridgeError(Status.loadFailed, "could not load declared function '\(name)': \(error)")
+            }
+        }
+    }
+}

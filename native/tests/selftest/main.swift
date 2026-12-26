@@ -464,6 +464,30 @@ func sharedLayoutCases(_ path: String?) {
     }
     expect(rows >= 30, "N2 shared layout cases: \(rows) rows read")
 }
+// Bounded reproductions of the two load failure surfaces. Both leave the next load usable.
+expect(code { let _: Int = try FunctionLoading.load("main") { nil } } == Status.loadFailed,
+       "declared function returning nil gives typed load failure")
+expect(code { let _: Int = try FunctionLoading.load("main") { throw CocoaError(.fileReadCorruptFile) } }
+       == Status.loadFailed, "simulated cache mismatch gives typed load failure")
+final class LoadProbe: @unchecked Sendable {
+    let lock = NSLock()
+    var active = 0
+    var peak = 0
+    var completed = 0
+    func enter() -> Int {
+        lock.withLock { active += 1; peak = max(peak, active) }
+        Thread.sleep(forTimeInterval: 0.001)
+        lock.withLock { active -= 1; completed += 1 }
+        return 1
+    }
+}
+let loadProbe = LoadProbe()
+DispatchQueue.concurrentPerform(iterations: 4) { _ in
+    _ = try? FunctionLoading.load("main") { loadProbe.enter() }
+}
+expect(loadProbe.peak == 1 && loadProbe.completed == 4 && loadProbe.active == 0,
+       "bounded concurrent function loads serialize and recover")
+
 sharedLayoutCases(CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : nil)
 
 print("# bridge_selftest: \(passed) passed, \(failures) failed")

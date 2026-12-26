@@ -152,13 +152,7 @@ final class CoreAIModelBackend: ModelBackend, @unchecked Sendable {
         guard functionNames.contains(name) else {
             throw BridgeError(Status.notFound, "function '\(name)' not found; have \(functionNames)")
         }
-        let loaded: InferenceFunction?
-        do {
-            loaded = try model.loadFunction(named: name)
-        } catch {
-            throw BridgeError(Status.loadFailed, "Core AI could not load function '\(name)': \(error)")
-        }
-        guard let loaded else { throw BridgeError(Status.notFound, "function '\(name)' not found") }
+        let loaded = try FunctionLoading.load(name) { try model.loadFunction(named: name) }
         return CoreAIFunction(function: loaded)
     }
 }
