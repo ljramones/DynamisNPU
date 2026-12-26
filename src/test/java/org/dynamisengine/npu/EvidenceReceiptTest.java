@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EvidenceReceiptTest {
     @Test void defaultOmitsFingerprintsAndSeparatesProofFromPrediction() {
-        try (var model = TestHooks.model(0, 1); var session = model.openSession("main")) {
+        try (var model = TestHooks.model(0, 2); var session = model.openSession("main")) {
             var inputs = Map.of("x", Tensor.ofFloat32(new long[]{2}, new float[]{2,3}));
             var first = session.predict(inputs);
             var diagnostic = session.predict(inputs, Prediction.Profile.DIAGNOSTIC);
