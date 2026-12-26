@@ -7,6 +7,7 @@ import org.dynamisengine.npu.internal.Json;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.Tag("test-hooks")
 class EvidenceReceiptTest {
     @Test void defaultOmitsFingerprintsAndSeparatesProofFromPrediction() {
         try (var model = TestHooks.model(0, 2); var session = model.openSession("main")) {
