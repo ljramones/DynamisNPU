@@ -28,8 +28,21 @@
         <dynamisnpu.fixture.dir>${project.basedir}/fixtures/tiny-mlp/generated</dynamisnpu.fixture.dir>
         <dynamisnpu.native.tools>${project.build.directory}/native-tools</dynamisnpu.native.tools>
         <dynamisnpu.native.library>${project.build.outputDirectory}/native/macos-aarch64/libdynamis_npu.dylib</dynamisnpu.native.library>
+        <dynamisnpu.native.testhooks>${dynamisnpu.native.tools}/libdynamis_npu_testhooks.dylib</dynamisnpu.native.testhooks>
         <!-- Neural Engine tests run only when explicitly requested under the host procedure. -->
         <dynamisnpu.neural-engine>false</dynamisnpu.neural-engine>
+        <!-- Set by the native-macos profile: bridge tests then fail, not skip, without the bridge (F10). -->
+        <dynamisnpu.bridge.expected>false</dynamisnpu.bridge.expected>
+        <!--
+            Tests tagged model-call load, specialize or run a Core AI model (the tiny-mlp fixture,
+            CPU-only unless stated). -Ddynamisnpu.model-calls=false activates the offline profile,
+            which excludes them and the fixture section of abi_check.
+        -->
+        <dynamisnpu.excluded.groups>test-hooks</dynamisnpu.excluded.groups>
+        <dynamisnpu.skip.fixture-abi-check>${skipTests}</dynamisnpu.skip.fixture-abi-check>
+        <!-- N2: test-hook observation of real Core AI storage needs model calls; the offline profile skips it. -->
+        <dynamisnpu.skip.testhooks-model-call>${skipTests}</dynamisnpu.skip.testhooks-model-call>
+        <dynamisnpu.n2.fixture.dir>${project.basedir}/fixtures/n2-transport/generated</dynamisnpu.n2.fixture.dir>
         <skipTests>false</skipTests>
     </properties>
 
@@ -86,12 +99,18 @@
                 <version>3.5.4</version>
                 <configuration>
                     <useModulePath>false</useModulePath>
+                    <!-- Tests run on the class path. Module-scoped access is proven by the external consumer. -->
                     <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+                    <excludedGroups>${dynamisnpu.excluded.groups}</excludedGroups>
                     <systemPropertyVariables>
                         <dynamisnpu.fixture.dir>${dynamisnpu.fixture.dir}</dynamisnpu.fixture.dir>
                         <dynamisnpu.native.tools>${dynamisnpu.native.tools}</dynamisnpu.native.tools>
                         <dynamisnpu.native.library>${dynamisnpu.native.library}</dynamisnpu.native.library>
+                        <dynamisnpu.native.library.production>${dynamisnpu.native.library}</dynamisnpu.native.library.production>
                         <dynamisnpu.neural-engine>${dynamisnpu.neural-engine}</dynamisnpu.neural-engine>
+                        <dynamisnpu.bridge.expected>${dynamisnpu.bridge.expected}</dynamisnpu.bridge.expected>
+                        <dynamisnpu.n2.fixture.dir>${dynamisnpu.n2.fixture.dir}</dynamisnpu.n2.fixture.dir>
+                        <dynamisnpu.n2.evidence>${project.build.directory}/n2-evidence</dynamisnpu.n2.evidence>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
@@ -105,6 +124,21 @@
 
     <profiles>
         <!-- Build the Swift bridge, the native comparator and the C ABI check on Apple Silicon macOS. -->
+        <!-- No model calls: excludes model-call tests and the fixture section of abi_check. -->
+        <profile>
+            <id>offline</id>
+            <activation>
+                <property>
+                    <name>dynamisnpu.model-calls</name>
+                    <value>false</value>
+                </property>
+            </activation>
+            <properties>
+                <dynamisnpu.excluded.groups>test-hooks,model-call</dynamisnpu.excluded.groups>
+                <dynamisnpu.skip.fixture-abi-check>true</dynamisnpu.skip.fixture-abi-check>
+                <dynamisnpu.skip.testhooks-model-call>true</dynamisnpu.skip.testhooks-model-call>
+            </properties>
+        </profile>
         <profile>
             <id>native-macos</id>
             <activation>
@@ -113,8 +147,52 @@
                     <arch>aarch64</arch>
                 </os>
             </activation>
+            <properties>
+                <dynamisnpu.bridge.expected>true</dynamisnpu.bridge.expected>
+            </properties>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <executions>
+                            <!-- The same suite's lifecycle tests against the test-hook library, in its own JVM. -->
+                            <execution>
+                                <id>test-hooks</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <groups>test-hooks</groups>
+                                    <excludedGroups>model-call</excludedGroups>
+                                    <reportNameSuffix>test-hooks</reportNameSuffix>
+                                    <systemPropertyVariables>
+                                        <dynamisnpu.native.library>${dynamisnpu.native.testhooks}</dynamisnpu.native.library>
+                                        <dynamisnpu.test-hooks.allowed>true</dynamisnpu.test-hooks.allowed>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <!-- N2: test hooks observing real Core AI storage of the fixtures (CPU-only model calls). -->
+                            <execution>
+                                <id>test-hooks-model-call</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <skipTests>${dynamisnpu.skip.testhooks-model-call}</skipTests>
+                                    <groups>test-hooks &amp; model-call</groups>
+                                    <excludedGroups>none</excludedGroups>
+                                    <reportNameSuffix>test-hooks-model-call</reportNameSuffix>
+                                    <systemPropertyVariables>
+                                        <dynamisnpu.native.library>${dynamisnpu.native.testhooks}</dynamisnpu.native.library>
+                                        <dynamisnpu.test-hooks.allowed>true</dynamisnpu.test-hooks.allowed>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>exec-maven-plugin</artifactId>
@@ -135,8 +213,39 @@
                                     </arguments>
                                 </configuration>
                             </execution>
+                            <!-- Offline: links no Core AI. -->
                             <execution>
-                                <id>native-abi-check</id>
+                                <id>native-bridge-selftest</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${skipTests}</skip>
+                                    <executable>${dynamisnpu.native.tools}/bridge_selftest</executable>
+                                    <!-- N2: the layout rule cases shared with the Java boundary (LayoutRuleConsistencyTest). -->
+                                    <arguments>
+                                        <argument>${project.basedir}/src/test/resources/n2/layout-cases.tsv</argument>
+                                    </arguments>
+                                    <outputFile>${project.build.directory}/native-reports/bridge_selftest.txt</outputFile>
+                                </configuration>
+                            </execution>
+                            <!-- Offline: loads no model. -->
+                            <execution>
+                                <id>native-lifecycle-check</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${skipTests}</skip>
+                                    <executable>${dynamisnpu.native.tools}/lifecycle_check</executable>
+                                    <outputFile>${project.build.directory}/native-reports/lifecycle_check.txt</outputFile>
+                                </configuration>
+                            </execution>
+                            <!-- Offline: loads no model. -->
+                            <execution>
+                                <id>native-abi-check-offline</id>
                                 <phase>test</phase>
                                 <goals>
                                     <goal>exec</goal>
@@ -145,8 +254,25 @@
                                     <skip>${skipTests}</skip>
                                     <executable>${dynamisnpu.native.tools}/abi_check</executable>
                                     <arguments>
+                                        <argument>--offline</argument>
+                                    </arguments>
+                                    <outputFile>${project.build.directory}/native-reports/abi_check-offline.txt</outputFile>
+                                </configuration>
+                            </execution>
+                            <!-- Model calls: loads and runs the tiny-mlp fixture, CPU-only. -->
+                            <execution>
+                                <id>native-abi-check</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${dynamisnpu.skip.fixture-abi-check}</skip>
+                                    <executable>${dynamisnpu.native.tools}/abi_check</executable>
+                                    <arguments>
                                         <argument>${dynamisnpu.fixture.dir}</argument>
                                     </arguments>
+                                    <outputFile>${project.build.directory}/native-reports/abi_check-fixture.txt</outputFile>
                                 </configuration>
                             </execution>
                         </executions>
