@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import org.dynamisengine.npu.internal.Json;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
  * the same Core AI specialization on identical input bytes, so any difference is a bridge
  * defect. The float64 reference is a sanity bound only (max abs 1e-4).
  */
+@Tag("model-call")
 class TinyMlpCpuTest {
 
     @BeforeAll
@@ -92,14 +94,69 @@ class TinyMlpCpuTest {
         try (NpuModel model = NpuRuntime.load(Fixture.asset(), ComputePolicy.CPU_ONLY)) {
             PlacementRecord placement = model.placement();
             assertThat(placement.requestedPolicy()).isEqualTo("cpu-only");
-            assertThat(placement.requestedAllowedUnits()).containsExactly("cpu");
+            assertThat(placement.enforcedRestriction()).isEqualTo("cpu-only");
+            assertThat(placement.fallbackPermitted()).isFalse();
+            assertThat(placement.permittedUnits()).containsExactly("cpu");
             assertThat(placement.availableComputeUnits()).contains("cpu");
             assertThat(placement.specializationSource()).isIn("cache", "specialized");
             assertThat(placement.plannedPlacement()).isEqualTo("unknown");
-            assertThat(placement.observedExecution()).isEqualTo("not observed");
+            assertThat(placement.observedPlacement()).isEqualTo("unknown");
+            assertThat(placement.evidenceSource()).isEqualTo("none");
             assertThat(placement.unknowns()).isNotEmpty();
             assertThat(Json.parseObject(placement.toJson())).containsEntry("requested_policy", "cpu-only");
         }
+    }
+
+    /**
+     * N1 session corrections, finding B, live: after a complete run, a request that omits x is
+     * rejected with a typed error and submits nothing (the session's run counters and result
+     * serial do not move), and a later complete run with a distinct x returns exactly what a
+     * fresh session returns for that x.
+     */
+    @Test
+    void anIncompleteRequestIsRejectedWithoutSubmittingAndTheSessionRecovers() {
+        Tensor x1 = Fixture.x();
+        Tensor x2 = tokensReversed(x1);
+        try (NpuModel model = NpuRuntime.load(Fixture.asset(), ComputePolicy.CPU_ONLY)) {
+            Map<String, Tensor> freshX2;
+            try (NpuSession fresh = model.openSession("main")) {
+                freshX2 = fresh.run(Map.of("x", x2));
+            }
+            try (NpuSession session = model.openSession("main")) {
+                Map<String, Tensor> first = session.run(Map.of("x", x1));
+                assertThat(first.get("y").bytes()).as("x1 and x2 give distinguishable results")
+                        .isNotEqualTo(freshX2.get("y").bytes());
+                Map<String, Object> before = Json.parseObject(session.reportJson());
+                NpuException.Code rejected = null;
+                try {
+                    session.run(Map.of());
+                } catch (NpuException e) {
+                    rejected = e.code();
+                }
+                assertThat(rejected).as("a request without x").isEqualTo(NpuException.Code.INVALID_ARGUMENT);
+                Map<String, Object> after = Json.parseObject(session.reportJson());
+                for (String key : List.of("result_serial", "completed_runs", "failed_runs")) {
+                    assertThat(after.get(key)).as("%s: nothing was submitted", key).isEqualTo(before.get(key));
+                }
+                Map<String, Tensor> last = session.run(Map.of("x", x2));
+                assertThat(last.get("y").bytes()).as("y matches a fresh session's").isEqualTo(freshX2.get("y").bytes());
+                assertThat(last.get("top").bytes()).as("top matches a fresh session's").isEqualTo(freshX2.get("top").bytes());
+                assertThat(Json.parseObject(session.reportJson())).containsEntry("completed_runs", 2L)
+                        .containsEntry("result_serial", 2L);
+            }
+        }
+    }
+
+    /** The fixture input with its 16 tokens in reverse order. */
+    private static Tensor tokensReversed(Tensor x) {
+        float[] in = x.toFloatArray();
+        float[] out = new float[in.length];
+        int width = (int) Fixture.X_SHAPE[2];
+        int tokens = (int) Fixture.X_SHAPE[1];
+        for (int t = 0; t < tokens; t++) {
+            System.arraycopy(in, (tokens - 1 - t) * width, out, t * width, width);
+        }
+        return Tensor.ofFloat32(Fixture.X_SHAPE, out);
     }
 
     @Test
