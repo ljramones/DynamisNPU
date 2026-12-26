@@ -23,7 +23,7 @@ struct ValueSpec: Sendable {
     let scalarCode: Int32
     let shape: [Int]
     let interleaved: Bool
-    let allocate: @Sendable ([Int]) -> NDArray
+    let allocate: @Sendable ([Int]) throws -> NDArray
 }
 
 protocol ModelBackend: AnyObject, Sendable {
@@ -426,7 +426,7 @@ public func dnpu_session_set_input(_ handle: UnsafeMutableRawPointer?, _ name: U
             }
             TestHook.reach(.setInputBeforeWrite)
 
-            var array = spec.allocate(given)
+            var array = try spec.allocate(given)
             let allocatedBytes = try readStorage(of: array) { $0.count }
             var kept = false
             session.lock.withLock {

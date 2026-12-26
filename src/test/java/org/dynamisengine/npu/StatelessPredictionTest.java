@@ -33,6 +33,18 @@ class StatelessPredictionTest {
         assertArrayEquals(start, TestHooks.census());
     }
 
+    @Test void allocationRefusalReleasesStagingAndAllowsFreshStorage() {
+        long[] start = TestHooks.census();
+        try (var model = TestHooks.model(32, -1); var session = model.openSession("main")) {
+            var failed = session.predict(Map.of("x", Tensor.ofFloat32(new long[]{2},new float[]{1,2})));
+            assertEquals(NpuException.Code.UNAVAILABLE, failed.status());
+            assertEquals("binding", Json.parseObject(failed.receiptJson()).get("stage"));
+            assertEquals(0L, session.transferLedger().totals().get("bridgeBytesCopied"));
+            assertEquals(input(3),session.predict(Map.of("x",input(3))).outputs().get("y"));
+        }
+        assertArrayEquals(start,TestHooks.census());
+    }
+
     @Test void boundsRefusalsPreservingEveryDeclaredBindingAndTransferCount() {
         try (var model = TestHooks.model(0,1); var session = model.openSession("main")) {
             Tensor value = input(1);

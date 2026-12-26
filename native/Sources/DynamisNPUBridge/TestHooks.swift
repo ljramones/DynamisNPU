@@ -145,6 +145,9 @@ final class SyntheticModel: ModelBackend, @unchecked Sendable {
     func spec(interleaved: Bool, countWrites: Bool = false) -> ValueSpec {
         ValueSpec(scalarCode: 1, shape: inputShape, interleaved: interleaved,
                   allocate: { [self] given in
+                      if countWrites && self.flags & 32 != 0 && given.reduce(1, *) > 1 {
+                          throw BridgeError(Status.unavailable, "synthetic one-element allocation budget exhausted")
+                      }
                       if countWrites { self.countWrite() }
                       return NDArray(shape: given, scalarType: .float32)
                   })
