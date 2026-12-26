@@ -1,0 +1,11 @@
+{
+  "target": "receipt.json",
+  "observer": "observer.json",
+  "receipts": [
+    "receipt.json"
+  ],
+  "members": {
+    "receipt.json": "c641a48d6e5dc184b88a3e4e12fc69d2585650b994a736dd4d6ad84432d49beb",
+    "observer.json": "ad98f016d8c5e92a4d6a7a6bb8a613e2164d956aa47e991edae1d5af610222e7"
+  }
+}
