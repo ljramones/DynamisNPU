@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import org.dynamisengine.npu.internal.Json;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
  * the same Core AI specialization on identical input bytes, so any difference is a bridge
  * defect. The float64 reference is a sanity bound only (max abs 1e-4).
  */
+@Tag("model-call")
 class TinyMlpCpuTest {
 
     @BeforeAll
@@ -92,11 +94,14 @@ class TinyMlpCpuTest {
         try (NpuModel model = NpuRuntime.load(Fixture.asset(), ComputePolicy.CPU_ONLY)) {
             PlacementRecord placement = model.placement();
             assertThat(placement.requestedPolicy()).isEqualTo("cpu-only");
-            assertThat(placement.requestedAllowedUnits()).containsExactly("cpu");
+            assertThat(placement.enforcedRestriction()).isEqualTo("cpu-only");
+            assertThat(placement.fallbackPermitted()).isFalse();
+            assertThat(placement.permittedUnits()).containsExactly("cpu");
             assertThat(placement.availableComputeUnits()).contains("cpu");
             assertThat(placement.specializationSource()).isIn("cache", "specialized");
             assertThat(placement.plannedPlacement()).isEqualTo("unknown");
-            assertThat(placement.observedExecution()).isEqualTo("not observed");
+            assertThat(placement.observedPlacement()).isEqualTo("unknown");
+            assertThat(placement.evidenceSource()).isEqualTo("none");
             assertThat(placement.unknowns()).isNotEmpty();
             assertThat(Json.parseObject(placement.toJson())).containsEntry("requested_policy", "cpu-only");
         }
