@@ -6,10 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** N0 step 4: unsupported inputs and incompatible shapes are rejected with typed errors. */
+@Tag("model-call")
 class SafeFailureTest {
 
     @BeforeAll
