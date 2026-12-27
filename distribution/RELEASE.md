@@ -4,7 +4,7 @@ DynamisNPU provides stateless Java 25 access to Apple Core AI on the tested Appl
 
 ## Installation
 
-Use an arm64 JDK 25 and the qualified macOS configuration. The proposed Maven coordinates are org.dynamisengine:dynamis-npu. The local candidate retains 0.1.0-SNAPSHOT. The proposed first public release is org.dynamisengine:dynamis-npu:0.1.0 through a Maven-compatible registry, subject to Larry’s approval and distribution qualification. A version change alters the artifact and requires renewed identity checks. Set JAVA_HOME to your JDK, N8_DIST to the unpacked distribution, and N8_REPO to a dedicated empty directory. Run these commands from outside the source tree.
+Use an arm64 JDK 25 and the qualified macOS configuration. The proposed Maven coordinates are org.dynamisengine:dynamis-npu. The local release candidate uses 0.1.0. The proposed first public release is org.dynamisengine:dynamis-npu:0.1.0 through a Maven-compatible registry, subject to Larry’s approval and distribution qualification. A version change alters the artifact and requires renewed identity checks. Set JAVA_HOME to your JDK, N8_DIST to the unpacked distribution, and N8_REPO to a dedicated empty directory. Run these commands from outside the source tree.
 
     sh "$N8_DIST/install.sh" "$N8_REPO"
     sh "$N8_DIST/quickstart.sh"
