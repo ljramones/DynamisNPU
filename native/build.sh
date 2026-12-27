@@ -41,7 +41,6 @@ if [ -n "${DNPU_MODULE_CACHE:-}" ]; then
     module_flags="-module-cache-path $DNPU_MODULE_CACHE/swift"
 fi
 
-swift build -c release --package-path "$here" "$@" --product dynamis_npu
 swift build -c release --package-path "$here" "$@" --product npu-native-check
 bin=$(swift build -c release --package-path "$here" "$@" --show-bin-path)
 
@@ -49,7 +48,11 @@ mkdir -p "$lib_dir" "$tools_dir/stubs"
 revision=$(git -C "$here" rev-parse --verify HEAD 2>/dev/null || echo unknown)
 if ! git -C "$here" diff --quiet HEAD -- ../src/main ../native ../pom.xml; then revision="$revision-modified"; fi
 printf '%s\n' "$revision" > "$lib_dir/build-revision.txt"
-cp "$bin/libdynamis_npu.dylib" "$lib_dir/"
+# N8 production build. Stable source paths and no debug data in the shipped image.
+xcrun swiftc -emit-library -O -whole-module-optimization -swift-version 6 -module-name DynamisNPUBridge \
+    -target arm64-apple-macosx27.0 -file-prefix-map "$here"=/DynamisNPU/native \
+    -Xlinker -install_name -Xlinker @rpath/libdynamis_npu.dylib \
+    "$here"/Sources/DynamisNPUBridge/*.swift -o "$lib_dir/libdynamis_npu.dylib"
 cp "$bin/npu-native-check" "$tools_dir/"
 (cd "$lib_dir" && shasum -a 256 libdynamis_npu.dylib | cut -d' ' -f1 > libdynamis_npu.dylib.sha256)
 
