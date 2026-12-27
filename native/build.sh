@@ -52,7 +52,7 @@ printf '%s\n' "$revision" > "$lib_dir/build-revision.txt"
 # SwiftPM emits debugging information by default in release mode. Suppress it
 # and normalize source references for a path-independent distribution.
 swift build -v -c release --package-path "$here" "$@" --product dynamis_npu \
-    -Xswiftc -gnone -Xswiftc -file-prefix-map -Xswiftc "$here=/DynamisNPU/native"
+    -Xlinker -S -Xswiftc -gnone -Xswiftc -file-prefix-map -Xswiftc "$here=/DynamisNPU/native"
 cp "$bin/libdynamis_npu.dylib" "$lib_dir/"
 cp "$bin/npu-native-check" "$tools_dir/"
 (cd "$lib_dir" && shasum -a 256 libdynamis_npu.dylib | cut -d' ' -f1 > libdynamis_npu.dylib.sha256)
