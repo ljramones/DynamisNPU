@@ -27,7 +27,7 @@ This is an engineering inventory for the release owner's review. **It is not leg
 | assertj-core 3.27.7 | Test scope | Apache-2.0 | Not shipped |
 | Fixtures `fixtures/tiny-mlp` and `fixtures/n2-transport` | Repository tests | Authored here with `coreai.authoring` and seeded NumPy; metadata declares Apache-2.0 | Repository only; no third-party weights |
 | FP16 SwiGLU qualification fixture | A3 qualification only | Project-authored study fixture | Not in the repository or the distribution |
-| `evidence/n0/2026-12-24-inventory.json` | Repository evidence | — | Structural metadata of a third-party model cache (op counts, function names); no weights. Check before publishing the repository. |
+| `evidence/n0/2026-12-24-inventory.json` | Repository evidence | — | Structural metadata of a third-party model cache (op counts, function names); no weights. Already public on GitHub `main` since the N0 commit `5ff7e02`. |
 | Test hooks (`native/tests`, `TestHooks.swift`, `TransportHooks.swift`) | Test builds only | Apache-2.0 | The production dylib exports no hook symbols. The loader refuses a test-hook build unless `dynamisnpu.test-hooks.allowed=true`. |
 | `org.dynamisengine.npu.probe.N0Probe` | Ships in the runtime JAR, not exported | Apache-2.0 | A development diagnostic. When its `main` runs, it invokes `xcrun` and `sysctl`. Candidate for removal in a later version, which would change the JAR. |
 | Models and weights | None supplied | — | Users supply their own licensed models |
