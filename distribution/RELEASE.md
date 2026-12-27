@@ -4,7 +4,7 @@ DynamisNPU provides stateless Java 25 access to Apple Core AI on the tested Appl
 
 ## Installation
 
-Use an arm64 JDK 25 and the qualified macOS configuration. The proposed Maven coordinates are org.dynamisengine:dynamis-npu. The local release candidate uses 0.1.0. The proposed first public release is org.dynamisengine:dynamis-npu:0.1.0 through a Maven-compatible registry, subject to Larry’s approval and distribution qualification. A version change alters the artifact and requires renewed identity checks. Set JAVA_HOME to your JDK, N8_DIST to the unpacked distribution, and N8_REPO to a dedicated empty directory. Run these commands from outside the source tree.
+Use an arm64 JDK 25 and the qualified macOS configuration. The proposed Maven coordinates are org.dynamisengine:dynamis-npu. The local release candidate uses 0.1.0. The proposed first public release is org.dynamisengine:dynamis-npu:0.1.0 through Maven Central, subject to the release owner’s publication decision. A version change alters the artifact and requires renewed identity checks. Set JAVA_HOME to your JDK, N8_DIST to the unpacked distribution, and N8_REPO to a dedicated empty directory. Run these commands from outside the source tree.
 
     sh "$N8_DIST/install.sh" "$N8_REPO"
     sh "$N8_DIST/quickstart.sh"
@@ -27,4 +27,4 @@ The JVM extracts the pinned dylib in a per-process private temporary directory a
 
 ## Distribution boundary
 
-No model or fixture is supplied in the local distribution. The example takes a user-supplied model. The project POM identifies Apache-2.0; public distribution requires an owner-reviewed license and notice inventory. The dylib links installed system frameworks. No Apple framework is redistributed. The payload digest detects changed bytes relative to the manifest. A separately authenticated distribution, a signing decision, downloaded-package quarantine verification and a clean-machine test remain release-owner gates. The local candidate is supplied privately for review.
+No model or fixture is supplied in the local distribution. The example takes a user-supplied model. LICENSE contains the Apache License 2.0 text that the POM names. The runtime JAR bundles no third-party code. The Javadoc JAR carries jQuery, jQuery UI and JDK documentation notices under their own licenses in its legal directory. The dylib links installed system frameworks. No Apple framework is redistributed. The payload digest detects changed bytes relative to the manifest. A separately authenticated distribution, a signing decision, downloaded-package quarantine verification and a clean-machine test remain release-owner gates. The local candidate is supplied privately for review.

@@ -6,5 +6,12 @@
   <version>0.1.0</version>
   <name>DynamisNPU stateless Java bridge</name>
   <description>Local Java 25 module for Apple Core AI on tested Apple silicon.</description>
+  <url>https://github.com/ljramones/DynamisNPU</url>
   <licenses><license><name>Apache License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses>
+  <developers><developer><id>ljramones</id><url>https://github.com/ljramones</url></developer></developers>
+  <scm>
+    <connection>scm:git:https://github.com/ljramones/DynamisNPU.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/ljramones/DynamisNPU.git</developerConnection>
+    <url>https://github.com/ljramones/DynamisNPU</url>
+  </scm>
 </project>
