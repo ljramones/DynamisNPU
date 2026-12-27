@@ -2,7 +2,7 @@
 
 **Status: candidate. Not published.** Publication requires the release owner's explicit decision.
 
-Maven coordinates: `org.dynamisengine:dynamis-npu:0.1.0`. License: Apache License 2.0 (see `LICENSE`).
+Maven coordinates: `org.dynamisengine:dynamis-npu:0.1.0`. License: Apache License 2.0 (see `LICENSE`). Copyright 2026 Cognitive Dynamics Inc. (see `NOTICE`).
 
 ## What it is
 
@@ -20,17 +20,11 @@ See `PLATFORM.md` for tested, inferred and unsupported combinations.
 
 ## Artifacts
 
-| File | SHA-256 |
-|---|---|
-| `dynamis-npu-0.1.0.jar` | `bc79d7a0596242f025798335aec8cdd930f114610d500dd37afb857caf5982b2` |
-| `dynamis-npu-0.1.0-sources.jar` | `059fc1d9be9afcf2bbd3c3c5b11a177ba21eef453895ba41fcb374bd6793c2f0` |
-| `dynamis-npu-0.1.0-javadoc.jar` | `3ece09c9155a8acfd4b4c8a200da4ac1b4b482681b022373cc2e27f30187fd0e` |
-| `dynamis-npu-0.1.0.pom` | `4962d0eea669f679348fc753557404e04deca305f26c9f551c82dfe286f00df6` |
-| embedded `libdynamis_npu.dylib` | `b08cb133c1044ab2f534a68e5095e77ca6171a206d28a5835b3bafe53cd909cb` |
+The release consists of `dynamis-npu-0.1.0.jar`, `-sources.jar`, `-javadoc.jar` and `dynamis-npu-0.1.0.pom`. Every JAR carries `META-INF/LICENSE` (Apache License 2.0) and `META-INF/NOTICE`. The runtime JAR embeds `native/macos-aarch64/libdynamis_npu.dylib` and the SHA-256 digest that the loader checks.
 
-The runtime JAR is built from source commit `96fa84212039714c9166aef9f689fce6ed2d6483` and is byte-reproducible from it. Published files will carry detached OpenPGP signatures (`.asc`). Verify each signature against the release key fingerprint below.
+The runtime JAR is built from the commit tagged `v0.1.0` and is byte-reproducible from it. The SHA-256 of each file is published with the release in `identity.json` and `SHA256SUMS`. A commit cannot record the digests of its own build. Published files carry detached OpenPGP signatures (`.asc`); verify each one against the release key fingerprint below.
 
-Release key fingerprint: *to be supplied by the release owner at publication.*
+Release key fingerprint: *supplied by the release owner at publication.*
 
 ## Native code signing
 

@@ -8,7 +8,8 @@
   <description>Local Java 25 module for Apple Core AI on tested Apple silicon.</description>
   <url>https://github.com/ljramones/DynamisNPU</url>
   <licenses><license><name>Apache License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses>
-  <developers><developer><id>ljramones</id><url>https://github.com/ljramones</url></developer></developers>
+  <organization><name>Cognitive Dynamics Inc.</name></organization>
+  <developers><developer><id>ljramones</id><name>Larry Mitchell</name><organization>Cognitive Dynamics Inc.</organization><url>https://github.com/ljramones</url></developer></developers>
   <scm>
     <connection>scm:git:https://github.com/ljramones/DynamisNPU.git</connection>
     <developerConnection>scm:git:ssh://git@github.com/ljramones/DynamisNPU.git</developerConnection>

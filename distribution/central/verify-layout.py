@@ -3,9 +3,11 @@
 
 Never contacts a network service. Exit status 0 only when every check passes.
 
-    python3 -I verify-layout.py LAYOUT --unsigned
-    python3 -I verify-layout.py LAYOUT --signed --keyring PUBRING.gpg --expect-fingerprint FPR
-                                [--deny-fingerprint FPR ...]
+    python3 -I verify-layout.py LAYOUT --identity IDENTITY.json --unsigned
+    python3 -I verify-layout.py LAYOUT --identity IDENTITY.json --signed --keyring PUBRING.gpg \
+                                --expect-fingerprint FPR [--deny-fingerprint FPR ...]
+
+IDENTITY.json is the qualified candidate's identity (from build-layout.sh), kept outside the release commit.
 """
 import argparse
 import hashlib
@@ -19,9 +21,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 GROUP, ARTIFACT, VERSION = 'org.dynamisengine', 'dynamis-npu', '0.1.0'
-RUNTIME_JAR_SHA256 = 'bc79d7a0596242f025798335aec8cdd930f114610d500dd37afb857caf5982b2'
-DYLIB_SHA256 = 'b08cb133c1044ab2f534a68e5095e77ca6171a206d28a5835b3bafe53cd909cb'
-RELEASE_COMMIT = '96fa84212039714c9166aef9f689fce6ed2d6483'
+APACHE_2_0_SHA256 = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30'
 DYLIB = 'native/macos-aarch64/libdynamis_npu.dylib'
 PRIMARY = [f'{ARTIFACT}-{VERSION}{c}' for c in ('.jar', '-sources.jar', '-javadoc.jar', '.pom')]
 SUMS = {'md5': hashlib.md5, 'sha1': hashlib.sha1, 'sha256': hashlib.sha256, 'sha512': hashlib.sha512}
@@ -61,22 +61,32 @@ def check_pom(data):
          'POM carries build or deployment configuration')
 
 
-def check_runtime_jar(data):
-    need(hashlib.sha256(data).hexdigest() == RUNTIME_JAR_SHA256, 'runtime JAR is not the qualified artifact')
+def check_legal(name, z, ident):
+    names = z.namelist()
+    need('META-INF/LICENSE' in names and 'META-INF/NOTICE' in names, f'{name} lacks META-INF/LICENSE or NOTICE')
+    need(hashlib.sha256(z.read('META-INF/LICENSE')).hexdigest() == APACHE_2_0_SHA256, f'{name} LICENSE is not Apache-2.0')
+    need(hashlib.sha256(z.read('META-INF/NOTICE')).hexdigest() == ident['source_legal']['NOTICE'], f'{name} NOTICE differs')
+
+
+def check_runtime_jar(data, ident):
+    need(hashlib.sha256(data).hexdigest() == ident['artifacts'][PRIMARY[0]]['sha256'],
+         'runtime JAR is not the qualified artifact')
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         need(z.testzip() is None, 'runtime JAR CRC failure')
-        need(hashlib.sha256(z.read(DYLIB)).hexdigest() == DYLIB_SHA256, 'embedded dylib digest')
-        need(z.read(DYLIB + '.sha256').decode().strip() == DYLIB_SHA256, 'packaged digest resource')
-        need(z.read('native/macos-aarch64/build-revision.txt').decode().strip() == RELEASE_COMMIT,
-             'build revision')
+        need(hashlib.sha256(z.read(DYLIB)).hexdigest() == ident['dylib']['sha256'], 'embedded dylib digest')
+        need(z.read(DYLIB + '.sha256').decode().strip() == ident['dylib']['sha256'], 'packaged digest resource')
+        need(z.read('native/macos-aarch64/build-revision.txt').decode().strip() == ident['commit'], 'build revision')
+        check_legal(PRIMARY[0], z, ident)
         for info in z.infolist():
             if not info.filename.endswith('.dylib'):
                 scan_private(info.filename, z.read(info))
 
 
-def check_companion(name, data, required):
+def check_companion(name, data, required, ident):
+    need(hashlib.sha256(data).hexdigest() == ident['artifacts'][name]['sha256'], f'{name} is not the qualified artifact')
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         need(z.testzip() is None, f'{name} CRC failure')
+        check_legal(name, z, ident)
         names = set(z.namelist())
         need(required in names, f'{name} lacks {required}')
         need(not any(n.endswith(('.dylib', '.class')) for n in names), f'{name} carries binaries')
@@ -95,6 +105,7 @@ def gpgv(keyring, signature, payload):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('layout')
+    parser.add_argument('--identity', required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--unsigned', action='store_true')
     mode.add_argument('--signed', action='store_true')
@@ -105,6 +116,10 @@ def main():
     gav = os.path.join(args.layout, *GROUP.split('.'), ARTIFACT, VERSION)
     report = {'layout_files': None, 'checks': [], 'signatures': {}}
     try:
+        with open(args.identity) as handle:
+            ident = json.load(handle)
+        need(ident.get('coordinates') == f'{GROUP}:{ARTIFACT}:{VERSION}', 'identity coordinates')
+        need(ident['source_legal'].get('LICENSE') == APACHE_2_0_SHA256, 'identity LICENSE is not Apache-2.0')
         need(os.path.isdir(gav), f'missing {gav}')
         expected = set(PRIMARY) | {f'{p}.{a}' for p in PRIMARY for a in SUMS}
         if args.signed:
@@ -122,12 +137,13 @@ def main():
                     recorded = handle.read().split()[0].lower()
                 need(recorded == factory(data[p]).hexdigest(), f'{p}.{algorithm} mismatch')
         report['checks'].append('checksums')
-        check_runtime_jar(data[PRIMARY[0]])
+        check_runtime_jar(data[PRIMARY[0]], ident)
         report['checks'].append('runtime-jar-identity')
-        check_companion(PRIMARY[1], data[PRIMARY[1]], 'module-info.java')
-        check_companion(PRIMARY[2], data[PRIMARY[2]], 'index.html')
+        check_companion(PRIMARY[1], data[PRIMARY[1]], 'module-info.java', ident)
+        check_companion(PRIMARY[2], data[PRIMARY[2]], 'index.html', ident)
         report['checks'].append('companions')
         scan_private(PRIMARY[3], data[PRIMARY[3]])
+        need(hashlib.sha256(data[PRIMARY[3]]).hexdigest() == ident['artifacts'][PRIMARY[3]]['sha256'], 'POM is not the qualified one')
         check_pom(data[PRIMARY[3]])
         report['checks'].append('pom')
         if args.signed:
@@ -141,7 +157,7 @@ def main():
                 need(primary.upper() not in deny, f'{p}.asc made by a deny-listed key')
                 need(primary.upper() == expect, f'{p}.asc made by an unexpected key')
             report['checks'].append('signatures')
-    except (Failure, OSError, KeyError, zipfile.BadZipFile, ET.ParseError) as error:
+    except (Failure, OSError, KeyError, ValueError, zipfile.BadZipFile, ET.ParseError) as error:
         report['result'] = 'REJECT'
         report['reason'] = str(error)
         print(json.dumps(report, indent=1, sort_keys=True))

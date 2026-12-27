@@ -195,4 +195,4 @@ try (NpuModel model = NpuRuntime.load(Path.of("model.aimodel"), ComputePolicy.CP
 
 ## License
 
-Apache License 2.0.
+Apache License 2.0. Copyright 2026 Cognitive Dynamics Inc. See `LICENSE` and `NOTICE`.

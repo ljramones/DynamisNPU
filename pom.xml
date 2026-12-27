@@ -20,6 +20,25 @@
         </license>
     </licenses>
 
+    <organization>
+        <name>Cognitive Dynamics Inc.</name>
+    </organization>
+
+    <developers>
+        <developer>
+            <id>ljramones</id>
+            <name>Larry Mitchell</name>
+            <organization>Cognitive Dynamics Inc.</organization>
+            <url>https://github.com/ljramones</url>
+        </developer>
+    </developers>
+
+    <scm>
+        <connection>scm:git:https://github.com/ljramones/DynamisNPU.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/ljramones/DynamisNPU.git</developerConnection>
+        <url>https://github.com/ljramones/DynamisNPU</url>
+    </scm>
+
     <properties>
         <project.build.outputTimestamp>2026-12-26T00:00:00Z</project.build.outputTimestamp>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -63,6 +82,18 @@
     </dependencies>
 
     <build>
+        <!-- LICENSE and NOTICE ship in every JAR: main and sources via this resource; javadoc via javadoc-legal,
+             which places them in the javadoc output before the javadoc tool runs. -->
+        <resources>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>META-INF</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>NOTICE</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -119,6 +150,43 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.4.2</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>javadoc-legal</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/reports/apidocs/META-INF</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}</directory>
+                                    <includes>
+                                        <include>LICENSE</include>
+                                        <include>NOTICE</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Release companions, invoked explicitly by distribution/central/build-layout.sh. No deploy or signing plugins. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <version>3.3.1</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.12.0</version>
             </plugin>
         </plugins>
     </build>
