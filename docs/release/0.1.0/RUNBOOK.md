@@ -1,5 +1,7 @@
 # DynamisNPU 0.1.0 publication runbook and rollback plan
 
+> **Status, 28 December 2026.** 0.1.0 was published through GitHub Releases only, as an unsigned annotated tag with SHA-256 checksums. The Maven Central and signing steps below were not performed. Central publication needs a separate owner decision.
+
 This runbook prepares and verifies everything locally. Only the release owner performs the steps that leave the machine, which are marked **OWNER**. No script in `distribution/central` uploads, deploys, tags or contacts a network service. The project POM has no deployment or signing plugins, so `mvn deploy` has nowhere to publish.
 
 The **release commit** is the reviewed source commit that builds the qualified JAR; the proposed tag `v0.1.0` names it. The **identity file** (`identity.json`) records that commit, its tree and the SHA-256 of every artifact. It comes from the qualified build and is kept with the candidate, outside the repository, because a commit cannot contain the digests of its own build.

@@ -1,6 +1,6 @@
 # DynamisNPU 0.1.0 release notes
 
-**Status: candidate. Not published.** Publication requires the release owner's explicit decision.
+**Status: published on GitHub Releases on 28 December 2026** (<https://github.com/ljramones/DynamisNPU/releases/tag/v0.1.0>). It is not published to Maven Central. This is the current text on `main`; the copy in the tagged source is the pre-publication candidate text.
 
 Maven coordinates: `org.dynamisengine:dynamis-npu:0.1.0`. License: Apache License 2.0 (see `LICENSE`). Copyright 2026 Cognitive Dynamics Inc. (see `NOTICE`).
 
@@ -22,9 +22,7 @@ See `PLATFORM.md` for tested, inferred and unsupported combinations.
 
 The release consists of `dynamis-npu-0.1.0.jar`, `-sources.jar`, `-javadoc.jar` and `dynamis-npu-0.1.0.pom`. Every JAR carries `META-INF/LICENSE` (Apache License 2.0) and `META-INF/NOTICE`. The runtime JAR embeds `native/macos-aarch64/libdynamis_npu.dylib` and the SHA-256 digest that the loader checks.
 
-The runtime JAR is built from the commit tagged `v0.1.0` and is byte-reproducible from it. The SHA-256 of each file is published with the release in `identity.json` and `SHA256SUMS`. A commit cannot record the digests of its own build. Published files carry detached OpenPGP signatures (`.asc`); verify each one against the release key fingerprint below.
-
-Release key fingerprint: *supplied by the release owner at publication.*
+The runtime JAR is built from the commit tagged `v0.1.0`. With the recorded toolchain, it is byte-reproducible from that commit. That toolchain is Xcode 27.2 (27B52), Swift 6.4.2, Maven 3.10.3 and Temurin 25.0.4. The SHA-256 of each file is published with the release, in `SHA256SUMS` and in the release text. A commit cannot record the digests of its own build. The GitHub release carries no detached release signatures; verify downloads with `SHA256SUMS`.
 
 ## Native code signing
 
@@ -42,6 +40,7 @@ Follow-up: before support is expanded, evaluate Developer ID signing and end-to-
 - Receipts use schema `dynamisnpu.prediction/2`. Readers should preserve unknown schemas as opaque evidence.
 - Interrupted output copies may modify part of the destination. Discard it or retry into a fresh view.
 - No model is supplied. The example takes a user-supplied, licensed model.
+- Distribution is through GitHub Releases only. A clean second Mac and a browser-downloaded copy remain untested.
 
 ## Removal
 

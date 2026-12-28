@@ -1,5 +1,7 @@
 # DynamisNPU 0.1.0 platform matrix
 
+> **Status, 28 December 2026.** 0.1.0 is distributed through GitHub Releases. The rows below that mention Maven Central describe a possible later channel; 0.1.0 is not published there.
+
 Every row names the kind of evidence behind it. **Tested** means exercised on this candidate's exact bytes. **Inferred** means expected from the binary's properties but not exercised. Nothing here is a guarantee.
 
 | Dimension | Tested | Inferred, not tested | Unsupported |
