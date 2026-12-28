@@ -60,9 +60,28 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 Expected output (from a recorded run; your package digest differs, because each authoring run names Core AI's internal resources differently):
 
-<!-- output:10-search -->
+```text
+Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
+Embedding    384 dimensions; mean pooling and L2 normalization in Java
+Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
+Policy       requested cpu-only (enforced)
+Corpus       16 passages from corpus.txt (bundled), each embedded once
+Query        "How much sun do tomatoes need?" (9 tokens)
 
-<!-- note:10-search -->
+Rank  Passage  Similarity  Shared words  Text
+   1  p07          0.7043             1  Tomato plants need at least six hours of direct sunlight and regular de…
+   2  p01          0.3899             1  Simmer the tomatoes with garlic and olive oil for twenty minutes before…
+   3  p08          0.1869             0  Mulch keeps the soil moist and suppresses weeds around young shrubs.
+   4  p15          0.1209             0  Heavy rain is expected this afternoon, so take an umbrella if you go ou…
+   5  p10          0.1122             1  Adults generally need seven to nine hours of sleep each night.
+
+Ranked by shared words instead: p01 (1), p07 (1), p10 (1), p02 (0), p03 (0)
+Similarities are cosines of unit vectors (-1 to 1). They rank passages; they are not probabilities.
+Receipt      schema dynamisnpu.prediction/2, status OK, effective policy cpu-only, observed placement unknown
+```
+
+Passage p07, about growing tomatoes, comes first although it shares only one word with the query ("need"; *tomato* is not *tomatoes*). Ranked by shared words, the cooking passage p01 and the sleep passage p10 tie with it, and p01 wins the tie. The embedding separates the three clearly: 0.70, 0.39 and 0.11.
 
 ## 5. Your own text
 
@@ -74,9 +93,20 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
   SemanticSearch minilm pair "The restaurant was good." "The restaurant was not good."
 ```
 
-<!-- output:10-pair -->
+```text
+Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
+Embedding    384 dimensions; mean pooling and L2 normalization in Java
+Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
+Policy       requested cpu-only (enforced)
+Text A       "The restaurant was good." (7 tokens)
+Text B       "The restaurant was not good." (8 tokens)
+Similarity   0.7654
+Shared words 3 [restaurant, was, good]
+Receipt      schema dynamisnpu.prediction/2, status OK, effective policy cpu-only, observed placement unknown
+```
 
-<!-- note:10-pair -->
+The two sentences mean opposite things, yet their similarity is 0.77. Embeddings capture topic and wording far better than negation, so never use a similarity threshold to decide whether two statements agree.
 
 Search your own passages (one per line, `<id><TAB><text>` or just the text, UTF-8):
 
@@ -87,7 +117,24 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
   SemanticSearch minilm search "boat timetable" --corpus my-notes.txt --top 3
 ```
 
-<!-- output:10-corpus -->
+```text
+Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
+Embedding    384 dimensions; mean pooling and L2 normalization in Java
+Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
+Policy       requested cpu-only (enforced)
+Corpus       3 passages from my-notes.txt, each embedded once
+Query        "boat timetable" (4 tokens)
+
+Rank  Passage  Similarity  Shared words  Text
+   1  n1           0.4206             0  The ferry to the island leaves every hour in summer.
+   2  n3           0.2035             0  The team meets on Tuesdays to plan the next release.
+   3  n2          -0.0228             0  Remember to water the basil on the balcony.
+
+Ranked by shared words instead: n1 (0), n2 (0), n3 (0)
+Similarities are cosines of unit vectors (-1 to 1). They rank passages; they are not probabilities.
+Receipt      schema dynamisnpu.prediction/2, status OK, effective policy cpu-only, observed placement unknown
+```
 
 Request the Neural Engine as a preference:
 
@@ -97,7 +144,26 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
   SemanticSearch minilm search "How much sun do tomatoes need?" --policy prefer-neural-engine
 ```
 
-<!-- output:10-prefer -->
+```text
+Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
+Embedding    384 dimensions; mean pooling and L2 normalization in Java
+Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
+Policy       requested prefer-neural-engine (a preference: Core AI may use another unit)
+Corpus       16 passages from corpus.txt (bundled), each embedded once
+Query        "How much sun do tomatoes need?" (9 tokens)
+
+Rank  Passage  Similarity  Shared words  Text
+   1  p07          0.7043             1  Tomato plants need at least six hours of direct sunlight and regular de…
+   2  p01          0.3899             1  Simmer the tomatoes with garlic and olive oil for twenty minutes before…
+   3  p08          0.1869             0  Mulch keeps the soil moist and suppresses weeds around young shrubs.
+   4  p15          0.1209             0  Heavy rain is expected this afternoon, so take an umbrella if you go ou…
+   5  p10          0.1122             1  Adults generally need seven to nine hours of sleep each night.
+
+Ranked by shared words instead: p01 (1), p07 (1), p10 (1), p02 (0), p03 (0)
+Similarities are cosines of unit vectors (-1 to 1). They rank passages; they are not probabilities.
+Receipt      schema dynamisnpu.prediction/2, status OK, effective policy prefer-neural-engine, observed placement unknown
+```
 
 A preference is not a placement. Core AI may run the model on the Neural Engine, the GPU or the CPU, and DynamisNPU cannot tell which; the receipt says `unknown`. Scores can differ slightly from CPU-only, because other units may compute at lower precision.
 
