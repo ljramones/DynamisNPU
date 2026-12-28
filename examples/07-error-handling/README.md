@@ -20,7 +20,23 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:07 -->
+```text
+byte count that does not fit the shape               IllegalArgumentException
+prepare with require-neural-engine                   POLICY_REFUSED
+open an undeclared function                          NOT_FOUND
+valid request                                        OK
+missing input                                        INVALID_ARGUMENT
+undeclared extra input z                             NOT_FOUND
+int32 data for a float32 input                       TYPE_MISMATCH
+shape [1, 16, 32] for [1, 16, 64]                    SHAPE_MISMATCH
+setInput on X (wrong case)                           NOT_FOUND
+read an undeclared output                            NOT_FOUND
+close the model while a session is open              BUSY
+recovery: a different input gives a different result true
+recovery: the first input gives the first result again true
+predict on a closed session                          CLOSED
+PASS: every error gave its documented outcome and the session recovered
+```
 
 ## Explanation
 

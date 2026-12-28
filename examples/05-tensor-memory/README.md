@@ -20,7 +20,16 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:05 -->
+```text
+Input view: row-major false, byte strides [5120, 320, 4], dense 4096 bytes inside a 5072-byte extent
+A dense layout would use byte strides [4096, 256, 4]
+Output view: 512 of 512 values equal the heap copy bit for bit; 0 sentinel bytes disturbed
+Ledger x INPUT VIEW: completed 1, logical 4096 B, extent 5072 B, Java copied 4096 B, bridge copied 4096 B, heap allocated 0 B, partial 0 B, interrupted 0
+Ledger y OUTPUT VIEW: completed 1, logical 2048 B, extent 2536 B, Java copied 2048 B, bridge copied 2048 B, heap allocated 0 B, partial 0 B, interrupted 0
+Ledger y OUTPUT TENSOR: completed 1, logical 2048 B, extent 2048 B, Java copied 2048 B, bridge copied 2048 B, heap allocated 2048 B, partial 0 B, interrupted 0
+View over closed memory: refused with INVALID_ARGUMENT
+PASS: strided input and output, sentinels intact, every copy accounted for
+```
 
 ## Explanation
 

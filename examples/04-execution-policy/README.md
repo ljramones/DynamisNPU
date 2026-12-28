@@ -20,7 +20,14 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:04 -->
+```text
+cpu-only: fallback permitted false, max difference 4.8e-07 (bound 1.0E-4 + 0.0*|ref|), winners 16/16, observed placement unknown
+prefer-neural-engine: fallback permitted true, max difference 4.3e-07 (bound 0.035 + 5.0E-4*|ref|), winners 16/16, observed placement unknown
+exclude-gpu: refused with POLICY_REFUSED before loading (enforceable: false)
+require-neural-engine: refused with POLICY_REFUSED before loading (enforceable: false)
+Equal or close results do not show where the work ran: placement stays unknown.
+PASS: both policies within their bounds; unenforceable restrictions refused
+```
 
 ## Explanation
 

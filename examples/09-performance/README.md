@@ -20,7 +20,13 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:09 -->
+```text
+Policy cpu-only; placement unknown. Illustrative values for this run only.
+Setup (prepare + open session): 125.34 ms
+First call:                     8096.2 us
+Steady calls (200 after 50 warm-up): median 122.6 us, p90 184.9 us, p99 554.5 us, max 1610.3 us
+PASS: every timed result was checked against the reference winners
+```
 
 ## Explanation
 

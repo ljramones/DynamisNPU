@@ -20,7 +20,17 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:06 -->
+```text
+Declared state: none (stateless)
+Session closed: true
+Input A: reused session equals fresh session bit for bit: true
+Input B: reused session equals fresh session bit for bit: true
+Input C: reused session equals fresh session bit for bit: true
+Input A again after B and C gives the first result: true
+Different inputs give different results: true
+First score of the first result, read after close: 0.7082424
+PASS: reuse gives the same results as fresh sessions
+```
 
 ## Explanation
 

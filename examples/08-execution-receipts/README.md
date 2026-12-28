@@ -20,7 +20,24 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:08 -->
+```text
+Schema:          dynamisnpu.prediction/2
+Status / stage:  OK / complete
+Invocation id:   a UUID, different for each call (checked)
+Library commit:  ad5823200f98fbc955374aba3dc5aade15b2f901
+Library JAR:     c752adb9c647bce20ca086429a9fcc480984aa463a4931155f0840d252e62b77
+Native bridge:   b08cb133c1044ab2f534a68e5095e77ca6171a206d28a5835b3bafe53cd909cb (ABI 2)
+Model content:   b34172156b55027c8810642afd624381b38b0f46e7d3f016e8ebd2acbf780534
+Function:        main
+Policy:          requested cpu-only, effective cpu-only
+Placement:       permitted [cpu], planned unknown, observed unknown, evidence none
+Neural Engine attribution: unmet
+Copies:          3 transfers, 6208 logical bytes, 6208 B copied by Java, 6208 B copied by the bridge
+Timing clock:    java.lang.System.nanoTime in ns; device execution time unknown
+Receipt:         6540 characters, SHA-256 f3f36afe78564e92fd2f28cf10f5e64876ff62f0a773e981dc829104cb97565c
+Contains your home directory path: false
+PASS: receipt recognized and read; placement reported as unknown
+```
 
 ## Explanation
 

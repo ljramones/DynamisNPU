@@ -20,7 +20,19 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:01 -->
+```text
+Java 25.0.4+7-LTS on Mac OS X 27.0.1 (aarch64)
+Runtime available: yes
+Bridge ABI: 2
+Bridge SHA-256: b08cb133c1044ab2f534a68e5095e77ca6171a206d28a5835b3bafe53cd909cb
+Bridge source: resource, digest pinned: true
+Bridge features: status-on-every-call, generation-handles, call-leases, policy-refusal, checked-layout, library-identity
+macOS: Version 27.0.1 (Build 26A434)
+Core AI device architecture: h16c
+Compute units Core AI reports: cpu, gpu, neuralEngine
+Enforceable restrictions: cpu-only
+Discovery is not accelerator qualification: placement is decided by Core AI per model.
+```
 
 ## Explanation
 

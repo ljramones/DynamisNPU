@@ -20,7 +20,19 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:02 -->
+```text
+Package tiny-mlp.aimodel contains: main.hash, main.mlirb, metadata.json
+Content SHA-256: b34172156b55027c8810642afd624381b38b0f46e7d3f016e8ebd2acbf780534
+Function main:
+  input  x  FLOAT32 [1, 16, 64]  (1024 elements, 4096 bytes)
+  output y  FLOAT32 [1, 16, 32]  (512 elements, 2048 bytes)
+  output top  INT32 [1, 16, 1]  (16 elements, 64 bytes)
+  state  none (stateless)
+Requested policy: cpu-only, enforced restriction: cpu-only, fallback permitted: false
+Specialization source: cache
+Planned placement: unknown, observed placement: unknown
+Model closed. No prediction was submitted.
+```
 
 ## Explanation
 

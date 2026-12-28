@@ -20,7 +20,15 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ## Expected output
 
-<!-- output:03 -->
+```text
+Status: OK
+y   FLOAT32 [1, 16, 32]  (16 rows of 32 scores)
+top INT32 [1, 16, 1]  (winning index per row)
+First row winners: 17, 3, 17, 3, ...
+Largest difference from the float64 reference: 4.8e-07 (bound 1e-04)
+Winners matching the reference: 16 of 16
+PASS: first prediction matches the reference
+```
 
 ## Explanation
 
