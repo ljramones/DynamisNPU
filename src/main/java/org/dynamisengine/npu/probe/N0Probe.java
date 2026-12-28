@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.dynamisengine.npu.BridgeIdentity;
 import org.dynamisengine.npu.ComputePolicy;
 import org.dynamisengine.npu.NpuModel;
 import org.dynamisengine.npu.NpuRuntime;
@@ -64,9 +65,20 @@ public final class N0Probe {
         String function = (String) manifest.get("function");
 
         Map<String, Object> receipt = new LinkedHashMap<>();
-        receipt.put("schema", 1L);
+        receipt.put("schema", 2L);
         receipt.put("kind", "dynamisnpu-n0-arm");
+        receipt.put("invocation_id", java.util.UUID.randomUUID().toString());
         receipt.put("recorded_at", Instant.now().toString());
+        // F9 (N1 part): the loaded bridge's verified identity. The source revision and run
+        // intervals remain with the external manifest until N4a.
+        BridgeIdentity bridge = NpuRuntime.libraryIdentity();
+        Map<String, Object> identity = new LinkedHashMap<>();
+        identity.put("abi", (long) bridge.abi());
+        identity.put("features", bridge.featureNames());
+        identity.put("library_sha256", bridge.sha256());
+        identity.put("digest_pinned", bridge.digestPinned());
+        identity.put("source", bridge.source());
+        receipt.put("bridge", identity);
         receipt.put("fixture", manifest.get("fixture"));
         receipt.put("policy", policy.id());
         receipt.put("environment", environment());

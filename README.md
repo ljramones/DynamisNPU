@@ -1,11 +1,10 @@
 # DynamisNPU
 
-DynamisNPU lets Java applications run a compatible model through a public neural processing unit (NPU) framework, and find out what happened. An application supplies a prepared model artifact, input tensors and an execution policy. It receives output tensors and an account of the execution, including any limits on what the runtime could observe.
+## Local release candidate
 
-The first backend is Apple Core AI on Apple silicon. It is reached through the JDK 25 Foreign Function and Memory (FFM) API, a small versioned C ABI and a Swift bridge.
+DynamisNPU provides stateless Java 25 access to Apple Core AI on the tested Apple silicon configuration. Applications can request CPU-only execution or express a preference for the Neural Engine. Core AI may use other devices, including the GPU, under the preference. The library cannot identify the physical device used for an individual invocation.
 
-**The prepared model function is the unit of execution.** DynamisGPU exposes GPU resources and dispatch. DynamisNPU instead asks a platform framework to specialize and execute a model function, and the framework may divide that work among processors. This difference shapes the API, the ownership boundaries and the claims the library can support.
-
+[Installation, API limits, recovery and proposed release notes](distribution/RELEASE.md)
 ## Documents
 
 | Document | Revision | Covers |
@@ -196,4 +195,4 @@ try (NpuModel model = NpuRuntime.load(Path.of("model.aimodel"), ComputePolicy.CP
 
 ## License
 
-Apache License 2.0.
+Apache License 2.0. Copyright 2026 Cognitive Dynamics Inc. See `LICENSE` and `NOTICE`.

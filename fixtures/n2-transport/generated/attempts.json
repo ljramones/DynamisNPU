@@ -1,0 +1,68 @@
+{
+  "attempts": [
+    {
+      "fixture": "n2-dynamic-v1",
+      "what": "dynamic token dimension",
+      "declared_shape": [
+        1,
+        -1,
+        8
+      ],
+      "result": "saved",
+      "asset": "n2-dynamic-v1.aimodel",
+      "asset_files_sha256": {
+        "main.hash": "46555320fa29b130389370efe7908ea65ee04d63c45edb198f91e54cb5ff10ae",
+        "main.mlirb": "6501e2629f14ac413015cc3a084f7ac143db0b1703b8074078997f0cc6d287de",
+        "metadata.json": "8aebf0896e5c800568cd8b9f082718b16e71b2b2baa281506fba4dd86883aba2"
+      }
+    },
+    {
+      "fixture": "n2-aligned-v1",
+      "what": "alignment constraint on x",
+      "declared_shape": [
+        1,
+        16,
+        60
+      ],
+      "constraints": "#coreaix.hw_constraints<Heap, alignments: [1x1x16x1], interleave: [1x1x1]>",
+      "result": "saved",
+      "asset": "n2-aligned-v1.aimodel",
+      "asset_files_sha256": {
+        "main.hash": "60c3eed2f49d0ac0dfccf4505e77da354a1bac422715b3d080298dd4a620ce11",
+        "main.mlirb": "86f3d23e546db6451b45f1366e4062f4fba2a624033508bd5420c57c6838ae9e",
+        "metadata.json": "79b2113f8818b0036999989d41f3c47553e6b4b82062057c1f56d2bd6502df97"
+      }
+    },
+    {
+      "fixture": "n2-interleaved-v1",
+      "what": "interleave constraint on x",
+      "declared_shape": [
+        1,
+        16,
+        64
+      ],
+      "constraints": "#coreaix.hw_constraints<Heap, alignments: [1x1x1x1], interleave: [1x1x2]>",
+      "result": "saved",
+      "asset": "n2-interleaved-v1.aimodel",
+      "asset_files_sha256": {
+        "main.hash": "d82ba563fcca9cfa94db84bf29ac6d829ea53cfe89482acd4f653251052b9c3c",
+        "main.mlirb": "cb1767fb7972ccc7ca6ad14168413824612b654e5066ac1dc21cefaace175fc7",
+        "metadata.json": "5b193cb85044f5c60f6fa9d7c88867f6c6d2956fab3995cdf3fdea3a7d10c986"
+      }
+    }
+  ],
+  "probe": {
+    "x": "probe-dynamic-x.f32",
+    "y": "probe-dynamic-y.f32",
+    "shape": [
+      1,
+      5,
+      8
+    ],
+    "byte_order": "little-endian, C order"
+  },
+  "producer": {
+    "python": "3.11.18",
+    "numpy": "2.4.6"
+  }
+}

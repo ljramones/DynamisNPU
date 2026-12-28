@@ -1,0 +1,47 @@
+# N2 shared layout-rule cases (carryover 1: the same accepted and rejected inputs at both boundaries).
+# Read by LayoutRuleConsistencyTest (Java: TensorView over caller memory) and by the native
+# bridge_selftest (Swift: Layout.plan and Layout.requireFits over provider storage).
+#
+# Columns (tab-separated):
+#   id, shape ("-" for rank 0), element strides ("-" for rank 0), element width in bytes,
+#   byte offset, use (write: the copy writes this layout; read: it only reads it),
+#   storage bytes (a number, "extent" for exactly the extent, "short" for one byte less),
+#   expected Java outcome, expected native outcome.
+# Java receives byte strides (element strides x width, converted with checked arithmetic, as a
+# caller would). Both sides must accept the same cases and reject the same cases. Codes differ
+# only by responsibility: a malformed caller view is INVALID_ARGUMENT; a provider storage layout
+# the bridge cannot use is UNSUPPORTED; overflow and bad shapes have one code on both sides.
+dense-2x3	2,3	3,1	4	0	write	extent	OK	OK
+padded-rows	2,3	4,1	4	0	write	extent	OK	OK
+transposed	2,3	1,2	4	0	write	extent	OK	OK
+rank3-permuted	2,3,4	1,2,6	4	0	write	extent	OK	OK
+unit-dims-huge-stride	1,4,1,3	999999,3,777777,1	4	0	write	extent	OK	OK
+rank0	-	-	4	0	write	extent	OK	OK
+offset-aligned	2,3	4,1	4	8	write	extent	OK	OK
+width8-dense	2,3	3,1	8	0	write	extent	OK	OK
+width2-dense	2,3	3,1	2	0	write	extent	OK	OK
+width1-transposed	2,3	1,2	1	0	write	extent	OK	OK
+tiny-mlp-x	1,16,64	1024,64,1	4	0	write	extent	OK	OK
+tiny-mlp-top	1,16,1	16,1,1	4	0	read	extent	OK	OK
+empty-read	2,0,3	3,3,1	4	0	read	extent	OK	OK
+empty-write	2,0,3	3,3,1	4	0	write	extent	SHAPE_MISMATCH	SHAPE_MISMATCH
+negative-dim	2,-1	1,1	4	0	read	64	SHAPE_MISMATCH	SHAPE_MISMATCH
+negative-stride	2,3	3,-1	4	0	read	64	INVALID_ARGUMENT	UNSUPPORTED
+zero-stride-write	2,3	0,1	4	0	write	64	INVALID_ARGUMENT	UNSUPPORTED
+zero-stride-read	2,3	0,1	4	0	read	extent	OK	OK
+overlap-2x2-write	2,2	1,1	4	0	write	64	INVALID_ARGUMENT	UNSUPPORTED
+overlap-2x2-read	2,2	1,1	4	0	read	extent	OK	OK
+equal-strides-write	3,2	2,2	4	0	write	64	INVALID_ARGUMENT	UNSUPPORTED
+rank3-collision-write	2,3,2	3,1,2	4	0	write	64	INVALID_ARGUMENT	UNSUPPORTED
+conservative-exclusion-write	2,3	3,2	4	0	write	64	INVALID_ARGUMENT	UNSUPPORTED
+stride-count	2,3	1	4	0	read	64	INVALID_ARGUMENT	UNSUPPORTED
+negative-offset	2,3	3,1	4	-4	read	64	INVALID_ARGUMENT	UNSUPPORTED
+misaligned-offset	2,3	3,1	4	2	read	64	INVALID_ARGUMENT	UNSUPPORTED
+short-storage-write	2,3	4,1	4	0	write	short	INVALID_ARGUMENT	UNSUPPORTED
+short-storage-read	2,3	3,1	4	0	read	short	INVALID_ARGUMENT	UNSUPPORTED
+overflow-element-count	4294967296,4294967296	1,1	4	0	read	64	INVALID_ARGUMENT	INVALID_ARGUMENT
+overflow-dense-bytes	2147483648,2147483648	2147483648,1	4	0	read	64	INVALID_ARGUMENT	INVALID_ARGUMENT
+overflow-stride-conversion	2,3	4611686018427387903,1	4	0	read	64	INVALID_ARGUMENT	INVALID_ARGUMENT
+overflow-span	4	1152921504606846975	4	0	read	64	INVALID_ARGUMENT	INVALID_ARGUMENT
+overflow-sum-of-spans	2,2,2	1152921504606846975,1152921504606846975,1152921504606846975	4	0	read	64	INVALID_ARGUMENT	INVALID_ARGUMENT
+overflow-offset	2	1	4	9223372036854775804	read	64	INVALID_ARGUMENT	INVALID_ARGUMENT
