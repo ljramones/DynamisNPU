@@ -1,10 +1,55 @@
 # DynamisNPU
 
-## Local release candidate
+## Release 0.1.0
 
-DynamisNPU provides stateless Java 25 access to Apple Core AI on the tested Apple silicon configuration. Applications can request CPU-only execution or express a preference for the Neural Engine. Core AI may use other devices, including the GPU, under the preference. The library cannot identify the physical device used for an individual invocation.
+DynamisNPU 0.1.0 is a stateless JDK 25 Java bridge to Apple Core AI. It is distributed through [GitHub Releases](https://github.com/ljramones/DynamisNPU/releases/tag/v0.1.0) with SHA-256 checksums. There are no detached release signatures, and it is not published to Maven Central.
 
-[Installation, API limits, recovery and proposed release notes](distribution/RELEASE.md)
+Applications can request CPU-only execution or express a preference for the Neural Engine. Core AI controls actual placement. The preference permits fallback to other devices, including the GPU, and the library cannot tell which device ran a given call.
+
+| | |
+|---|---|
+| Coordinates | `org.dynamisengine:dynamis-npu:0.1.0`. Apache License 2.0, Copyright 2026 Cognitive Dynamics Inc. |
+| Downloads | [runtime JAR](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/dynamis-npu-0.1.0.jar), [sources](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/dynamis-npu-0.1.0-sources.jar), [Javadoc](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/dynamis-npu-0.1.0-javadoc.jar), [POM](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/dynamis-npu-0.1.0.pom), [distribution ZIP](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/dynamis-npu-0.1.0-distribution.zip), [INSTALL.md](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/INSTALL.md), [Example.java](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/Example.java), [SHA256SUMS](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/SHA256SUMS) |
+| Minimum | Apple silicon Mac, macOS 27.0, an arm64 JDK 25 |
+| Tested | Apple M4 Max (Mac16,5), macOS 27.0.1 (26A434), Temurin 25.0.4+7 |
+
+To download, verify and run the example:
+
+```sh
+mkdir dynamis-npu-0.1.0-download && cd dynamis-npu-0.1.0-download
+base=https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0
+for f in dynamis-npu-0.1.0.jar dynamis-npu-0.1.0-sources.jar dynamis-npu-0.1.0-javadoc.jar \
+         dynamis-npu-0.1.0.pom dynamis-npu-0.1.0-distribution.zip INSTALL.md Example.java SHA256SUMS; do
+  curl -fsSLO "$base/$f" || break
+done
+shasum -a 256 -c SHA256SUMS
+```
+
+```sh
+export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
+"$JAVA_HOME/bin/java" --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
+  --enable-native-access=org.dynamisengine.npu Example.java
+```
+
+The example prints `ABI 2 resource b08cb133c1044ab2f534a68e5095e77ca6171a206d28a5835b3bafe53cd909cb`. [INSTALL.md](https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0/INSTALL.md) covers the rest:
+
+- local Maven installation with the sources and Javadoc;
+- a consumer POM;
+- offline use;
+- expected output;
+- removal.
+
+**Support limits**
+
+- **Supported use.** Qualified only on the tested configuration, for standalone Java use.
+- **Native library.** It is ad hoc signed, and the loader checks its SHA-256 before loading it. Re-signing it changes its identity, so it is no longer this release. Bundling it in a hardened or notarized macOS application is unqualified.
+- **What ships.** The library links to macOS system libraries and includes compiler-emitted Swift runtime portions, as the [rights inventory](docs/release/0.1.0/RIGHTS.md) documents.
+- **Claims.** None about placement, performance or energy.
+
+**Tagged source versus `main`.** The tag `v0.1.0` points to the qualified release commit `ad5823200f98fbc955374aba3dc5aade15b2f901` (tree `75c86bd92f3a2d686599885b289ada47a38a064d`). With the recorded toolchain, its build is byte-reproducible. That toolchain is Xcode 27.2 (27B52), Swift 6.4.2, Maven 3.10.3 and Temurin 25.0.4. This README and other documentation on `main` may be newer than the tagged source. The files at the tag are unchanged.
+
+[Release notes](docs/release/0.1.0/RELEASE-NOTES.md) · [Platform matrix](docs/release/0.1.0/PLATFORM.md) · [Installation, API limits and recovery](distribution/RELEASE.md)
+
 ## Documents
 
 | Document | Revision | Covers |
@@ -13,9 +58,9 @@ DynamisNPU provides stateless Java 25 access to Apple Core AI on the tested Appl
 | [Architecture](docs/architecture/DynamisNPU-Architecture.md) | 0.1, proposed for review | Components, lifecycle, ABI and error contract, tensor and memory rules, execution policy, receipt schema and consumer integration |
 | [Roadmap](docs/roadmap/DynamisNPU-Roadmap.md) | 0.1, proposed for review | Phases N0 to N8, their prerequisites, exit gates and release outcomes |
 
-## Status
+## Status at N0 (historical)
 
-The code on `main` was built under an earlier N0 feasibility brief, which asked for one Java call as well as the native route. In the roadmap's terms it covers N0's native reference plus an exploratory slice of N1 to N3. It does not count as passing any of N1 to N3.
+This section describes the project at N0, before the 0.1.0 release above. The code on `main` was built under an earlier N0 feasibility brief, which asked for one Java call as well as the native route. In the roadmap's terms it covers N0's native reference plus an exploratory slice of N1 to N3. It does not count as passing any of N1 to N3.
 
 - **CPU control:** passes. A Java call loads, specializes, inspects, runs and closes a small Core AI model. Its outputs are bitwise identical to an independent native Swift caller.
 - **Neural Engine preference:** not yet run.
