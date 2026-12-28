@@ -28,11 +28,16 @@ Release key fingerprint: *supplied by the release owner at publication.*
 
 ## Native code signing
 
-The embedded dylib carries an ad hoc linker signature. It is not signed with a Developer ID and is not notarized. The JVM writes the extracted library itself, so the library carries no download quarantine, and the tested JDK launchers permit loading libraries from other developers. Signing the dylib differently would change its bytes and therefore the runtime JAR.
+DynamisNPU 0.1.0 was qualified for standalone Java use on the documented Mac configuration. Its embedded arm64 native library is ad hoc signed. Re-signing the library changes its bytes and invalidates the digest checked by the loader. Bundling it in a hardened or notarized macOS application remains unqualified. The quarantine test covered JAR extraction only. App signing, notarization and launch were not tested.
+
+The library is not signed with a Developer ID and is not notarized. Version 0.1.0 keeps the ad hoc signature and the loader's embedded digest check.
+
+Follow-up: before support is expanded, evaluate Developer ID signing and end-to-end packaging in a hardened, notarized macOS application. Keep the loader's integrity check.
 
 ## Known limitations
 
 - Qualified only on the configuration above. Other Macs, macOS releases and JDK builds are untested.
+- Qualified for standalone Java use only. Bundling in a hardened or notarized macOS application is unqualified (see Native code signing).
 - No Neural Engine qualification, performance, latency, energy or general leak-freedom claims. N4b remains open.
 - Receipts use schema `dynamisnpu.prediction/2`. Readers should preserve unknown schemas as opaque evidence.
 - Interrupted output copies may modify part of the destination. Discard it or retry into a fresh view.

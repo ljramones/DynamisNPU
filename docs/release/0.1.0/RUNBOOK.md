@@ -96,7 +96,7 @@ After publication:
 
 ## Native signing (deferred)
 
-The Apple Developer ID decision waits on the downloaded-copy and external-consumer evidence listed in `PLATFORM.md`.
+Owner decision, 2026-12-27: version 0.1.0 keeps the ad hoc signature and the loader's embedded digest check, and Developer ID signing is deferred. The release notes and `PLATFORM.md` state the resulting limitation. Follow-up: before support is expanded, evaluate Developer ID signing and end-to-end app packaging, keeping the integrity check. That evaluation also needs the downloaded-copy and external-consumer evidence listed in `PLATFORM.md`.
 
 Changing the dylib's signature changes its bytes. That changes the packaged digest resource and the runtime JAR, which makes it a new candidate that needs the full functional qualification. Developer ID signing requires the Developer ID certificate, the Hardened Runtime and a secure timestamp. Notarization requires submitting a ZIP containing the signed dylib. A ticket cannot be stapled to a standalone binary or to a ZIP.
 
