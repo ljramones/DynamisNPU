@@ -2,7 +2,7 @@
 
 **Objective.** Build and run lesson 03 as a Maven project that depends on `org.dynamisengine:dynamis-npu:0.1.0`.
 
-DynamisNPU 0.1.0 is distributed through GitHub Releases, not Maven Central. You install the released files into a local Maven repository first. This walk-through uses a throwaway repository inside `npu-work`, so your own `~/.m2` is not touched. Delete `maven-repo/` to remove it.
+DynamisNPU 0.1.0 is distributed through GitHub Releases, not Maven Central. You install the released files into a local Maven repository first. This walk-through uses a throwaway repository inside `npu-work`, so your own Maven repository (`.m2` in your home directory) is not touched. Delete `maven-repo/` to remove it.
 
 **Prerequisites.**
 

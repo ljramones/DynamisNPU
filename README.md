@@ -39,6 +39,8 @@ The example prints `ABI 2 resource b08cb133c1044ab2f534a68e5095e77ca6171a206d28a
 - expected output;
 - removal.
 
+**New to DynamisNPU?** [Getting Started](docs/Getting-Started.md) goes from download to a checked prediction. Nine runnable [examples](examples/README.md) follow, and the [Developer Guide](docs/Developer-Guide.md) explains the rules and limits.
+
 **Support limits**
 
 - **Supported use.** Qualified only on the tested configuration, for standalone Java use.
