@@ -4,11 +4,13 @@
 
 The example uses [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache-2.0). A one-time Python step converts its published weights into a Core AI package. After that the program is plain Java: no Python, PyTorch or network access is needed to run it.
 
+Text becomes model input through [BurrToken 2.2.0](https://github.com/ljramones/BurrToken/releases/tag/v2.2.0) (Apache-2.0), which reads the publisher's own `tokenizer.json`. BurrToken is this lesson's own dependency, a single JAR on its class path. The DynamisNPU library and lessons 01–09 do not use it.
+
 ## What you need
 
 | When | Requirement |
 |---|---|
-| Always | An Apple silicon Mac with macOS 27, an arm64 JDK 25 (tested: Apple M4 Max, macOS 27.0.1, Temurin 25.0.4) |
+| Always | An Apple silicon Mac with macOS 27, an arm64 JDK 25 (tested: Apple M4 Max, macOS 27.0.1, Temurin 25.0.4), `dynamis-npu-0.1.0.jar` and `burrtoken-2.2.0.jar` (step 1) |
 | Once, to prepare the model | Network access to GitHub, Hugging Face and PyPI; Python 3.11 (for example Homebrew's `python@3.11`); about 300 MB of disk |
 | Not needed | Xcode, Swift, PyTorch, Maven, a DynamisNPU checkout |
 
@@ -22,11 +24,13 @@ base=https://github.com/ljramones/DynamisNPU/releases/download/v0.1.0
 curl -fsSLO "$base/dynamis-npu-0.1.0.jar"
 curl -fsSLO "$base/SHA256SUMS"
 grep ' dynamis-npu-0.1.0.jar$' SHA256SUMS | shasum -a 256 -c
+curl -fsSLO https://github.com/ljramones/BurrToken/releases/download/v2.2.0/burrtoken-2.2.0.jar
+echo '47daae96fc353b4a13adb3ac051b44c96144722b0e5d8a5a779387b76f33076b  burrtoken-2.2.0.jar' | shasum -a 256 -c
 curl -fsSL -o dynamis-npu-main.tar.gz https://github.com/ljramones/DynamisNPU/archive/refs/heads/main.tar.gz
 tar -xzf dynamis-npu-main.tar.gz --strip-components=1 DynamisNPU-main/examples/10-sentence-embeddings
 ```
 
-The checksum line must print `dynamis-npu-0.1.0.jar: OK`. Stop if it does not.
+The two checksum lines must print `dynamis-npu-0.1.0.jar: OK` and `burrtoken-2.2.0.jar: OK`. Stop if either does not. The BurrToken digest is the one published in that release's `SHA256SUMS`.
 
 `main` can change. For exactly the qualified example sources, replace the last two lines with:
 
@@ -47,14 +51,14 @@ python3.11 -m venv .venv-authoring
 
 - `fetch-model.sh` downloads five files of the model at a pinned revision (about 92 MB) and checks each SHA-256.
 - `author.py` checks `config.json`, reads the weights with NumPy and writes the Core AI package. It never runs the model.
-- The result is the folder `minilm`: `minilm-l6-seq128.aimodel` (a directory, about 86 MB), `minilm-l6-seq128.manifest` (every package file with its size and SHA-256), `minilm-l6-seq128.json` (the same provenance for people), `vocab.txt` and `NOTICE.txt`. Keep them together and unchanged.
+- The result is the folder `minilm`: `minilm-l6-seq128.aimodel` (a directory, about 86 MB), `minilm-l6-seq128.manifest` (every package file with its size and SHA-256), `minilm-l6-seq128.json` (the same provenance for people), the publisher's unchanged `tokenizer.json` and `NOTICE.txt`. Keep them together and unchanged.
 
 After this step you may delete `minilm-source`, `.venv-authoring` and the downloaded `.tar.gz` archive. Everything below works offline.
 
 ## 3. Compile
 
 ```sh
-javac --release 25 --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
+javac --release 25 -cp burrtoken-2.2.0.jar --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
   -d classes/10 examples/10-sentence-embeddings/*.java
 ```
 
@@ -62,7 +66,7 @@ javac --release 25 --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamis
 
 ```sh
 java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
-  --enable-native-access=org.dynamisengine.npu -cp classes/10 \
+  --enable-native-access=org.dynamisengine.npu -cp classes/10:burrtoken-2.2.0.jar \
   SemanticSearch minilm search "How much sun do tomatoes need?"
 ```
 
@@ -70,7 +74,8 @@ Expected output (from a recorded run; your package digest differs, because each 
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
-Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Checked      tokenizer.json (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Tokenizer    BurrToken 2.2.0, pinned definition burr.hf-wordpiece.v3:c8b5ea78…
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -98,13 +103,14 @@ Compare two sentences:
 
 ```sh
 java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
-  --enable-native-access=org.dynamisengine.npu -cp classes/10 \
+  --enable-native-access=org.dynamisengine.npu -cp classes/10:burrtoken-2.2.0.jar \
   SemanticSearch minilm pair "The restaurant was good." "The restaurant was not good."
 ```
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
-Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Checked      tokenizer.json (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Tokenizer    BurrToken 2.2.0, pinned definition burr.hf-wordpiece.v3:c8b5ea78…
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -123,13 +129,14 @@ Search your own passages (one per line, `<id><TAB><text>` or just the text, UTF-
 ```sh
 printf 'n1\tThe ferry to the island leaves every hour in summer.\nn2\tRemember to water the basil on the balcony.\nn3\tThe team meets on Tuesdays to plan the next release.\n' > my-notes.txt
 java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
-  --enable-native-access=org.dynamisengine.npu -cp classes/10 \
+  --enable-native-access=org.dynamisengine.npu -cp classes/10:burrtoken-2.2.0.jar \
   SemanticSearch minilm search "boat timetable" --corpus my-notes.txt --top 3
 ```
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
-Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Checked      tokenizer.json (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Tokenizer    BurrToken 2.2.0, pinned definition burr.hf-wordpiece.v3:c8b5ea78…
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -151,13 +158,14 @@ Request the Neural Engine as a preference:
 
 ```sh
 java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
-  --enable-native-access=org.dynamisengine.npu -cp classes/10 \
+  --enable-native-access=org.dynamisengine.npu -cp classes/10:burrtoken-2.2.0.jar \
   SemanticSearch minilm search "How much sun do tomatoes need?" --policy prefer-neural-engine
 ```
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
-Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Checked      tokenizer.json (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
+Tokenizer    BurrToken 2.2.0, pinned definition burr.hf-wordpiece.v3:c8b5ea78…
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -182,14 +190,14 @@ A preference is not a placement. Core AI may run the model on the Neural Engine,
 ## How it works
 
 ```text
-text ──WordPieceTokenizer──▶ input_ids, attention_mask (int32 [1,128])
+text ──BurrToken (tokenizer.json)──▶ input_ids, attention_mask (int32 [1,128])
      ──NpuSession.predict──▶ last_hidden_state (float32 [1,128,384])     the MiniLM encoder, in Core AI
      ──mean over real tokens, divide by length──▶ unit vector (384)      in Java, once
      ──dot product──▶ cosine similarity                                  ranking, ties by passage id
 ```
 
-- **Tokenizer** (`WordPieceTokenizer.java`). Reproduces the publisher's uncased BERT tokenizer: control characters are removed, accents stripped, text lowercased, Chinese ideographs separated, words split at whitespace and punctuation, then matched greedily against `vocab.txt` with `##` continuations. The literal spellings `[CLS]`, `[SEP]`, `[PAD]`, `[MASK]` and `[UNK]` in your text are read as those special tokens, as the publisher's tokenizer does.
-- **Checks before loading** (`SentenceEncoder.verify`). Before any native code or model is loaded, `vocab.txt` must have the publisher's SHA-256, which is pinned in the Java source, and the tokenizer parses exactly the bytes that were hashed. `minilm-l6-seq128.manifest` must name this model, revision, input/output contract and vocabulary, and list every file of the package: the package must contain exactly those regular files with those sizes and SHA-256 digests, and nothing else, with no symbolic links. Anything else is refused with `Assets refused:` and exit status 5.
+- **Tokenizer** (BurrToken, `SentenceEncoder.loadTokenizer` and `SentenceEncoder.inputs`). BurrToken reads the publisher's `tokenizer.json`, the uncased BERT tokenizer: control characters are removed, accents stripped, text lowercased, Chinese ideographs separated, words split at whitespace and punctuation, then matched greedily with `##` continuations. `SentenceEncoder` asks it for one 128-position frame: `[CLS]`, the pieces, `[SEP]`, then padding with ID 0 and mask 0. The literal spellings `[CLS]`, `[SEP]`, `[PAD]`, `[MASK]` and `[UNK]` in your text are read as those special tokens, as the publisher's tokenizer does. The truncation and padding settings written in `tokenizer.json` are not used; the lesson sets the frame. Token type IDs are always 0, which the package builds in.
+- **Checks before loading** (`SentenceEncoder.verify` and `loadTokenizer`). Before any native code or model is loaded, `tokenizer.json` must have the publisher's SHA-256, which is pinned in the Java source. `minilm-l6-seq128.manifest` must name this model, revision, input/output contract and vocabulary, and list every file of the package: the package must contain exactly those regular files with those sizes and SHA-256 digests, and nothing else, with no symbolic links. BurrToken then loads `tokenizer.json` only if its definition has the identity pinned in the Java source (`burr.hf-wordpiece.v3:c8b5ea78…`), and must report that it read the pinned bytes. Anything else is refused with `Assets refused:` and exit status 5.
 - **Encoder** (`SentenceEncoder.java`). Inspects the package, refuses one that does not declare the expected inputs and output, prepares it once and reuses one session for every text. Each call copies the IDs and mask in and an owned copy of the output back.
 - **Pooling and normalization** happen once, in Java. Padding positions are excluded by the mask. A non-finite value or a zero-length vector is refused rather than compared.
 - **Search** (`SemanticSearch.java`). Embeds each passage once per run, then the query. The "Shared words" column and the word-overlap ranking are a deliberately simple lexical comparison, to show what embeddings add.
@@ -200,20 +208,24 @@ text ──WordPieceTokenizer──▶ input_ids, attention_mask (int32 [1,128])
 - **Language.** The model was trained on English. Other languages, code and heavy jargon give much weaker results. Accents are removed, so *résumé* and *resume* are the same word.
 - **Scores.** Similarities are cosines from −1 to 1. They are useful for ranking within one corpus, not as probabilities or as a fixed relevance threshold.
 - **Meaning.** Embeddings mix topic and phrasing. Negation, numbers and exact facts are often lost.
-- **Characters added to Unicode recently.** Java's character tables are newer than the publisher's, so such a character can split differently. For `ab⹒cd` (U+2E52, punctuation since Unicode 13) the publisher's tokenizer gives one `[UNK]` for the whole word; this one gives `ab`, `[UNK]`, `cd`. That was the only difference in 3,209 tested inputs.
-- **What the checks prove.** The model name, revision, vocabulary SHA-256 and input/output contract are fixed in the Java source, independently of your machine. The manifest is written on your machine by `author.py`, because each conversion names Core AI's internal files differently. It detects a damaged, incomplete, stale or mixed-up package, but not a deliberate replacement of both the package and its manifest; the contract check after loading still refuses a package with the wrong inputs or outputs. Nothing here proves where the model ran.
+- **Tokenizer agreement.** On 3,251 tested inputs (EX-2's 3,209 and 42 more edge cases), BurrToken's IDs, masks, lengths and truncation equal those of the publisher's tokenizer (Hugging Face `tokenizers` 0.23.3) exactly. The tokenizer that earlier versions of this example carried split `ab⹒cd` (U+2E52) differently; that difference is gone.
+- **Malformed text.** Text containing an unpaired UTF-16 surrogate is refused (`Input refused: ... MALFORMED_INPUT`) instead of being cleaned silently. Command-line arguments and UTF-8 files cannot contain one, so this can happen only through the Java API.
+- **Experimental scope.** BurrToken 2.2.0 reads Hugging Face WordPiece `tokenizer.json` files through its experimental loader, so the example pins both the file's SHA-256 and the definition identity. A different BurrToken version may give that file a different identity, and the example then refuses it: use exactly 2.2.0.
+- **What the checks prove.** The model name, revision, tokenizer SHA-256 and definition identity, vocabulary SHA-256 and input/output contract are fixed in the Java source, independently of your machine. The manifest is written on your machine by `author.py`, because each conversion names Core AI's internal files differently. It detects a damaged, incomplete, stale or mixed-up package, but not a deliberate replacement of both the package and its manifest; the contract check after loading still refuses a package with the wrong inputs or outputs. Nothing here proves where the model ran.
 - **Batch and speed.** One text per call, batch size 1. This example makes no speed or energy claims.
 
 ## If something goes wrong
 
 | Message | Cause and fix |
 |---|---|
-| `expected vocab.txt and minilm-l6-seq128.aimodel in minilm` | Step 2 did not finish, or you ran from another folder. Run from `npu-work`. |
+| `expected tokenizer.json and minilm-l6-seq128.aimodel in minilm` | Step 2 did not finish, you ran from another folder, or `minilm` was made by an earlier version of this example (it has `vocab.txt` instead). Run from `npu-work`, or re-run step 2 into a new folder. |
+| `NoClassDefFoundError: org/dynamisengine/burrtoken/...` or `package org.dynamisengine.burrtoken does not exist` | `burrtoken-2.2.0.jar` is not on the class path, or not in `npu-work`. Download it as in step 1 and use the commands exactly as shown. |
+| `Assets refused: tokenizer.json is not the pinned tokenizer definition (IDENTITY_MISMATCH ...)` | The class path holds a BurrToken version other than 2.2.0. Use `burrtoken-2.2.0.jar` from step 1. |
 | `Assets refused: minilm-l6-seq128.manifest is missing` | The package was made by an older `author.py`, or the manifest was not copied with it. Re-run step 2 into a new folder. |
-| `Assets refused: vocab.txt has SHA-256 ...` | `vocab.txt` is not the publisher's file at the pinned revision. Re-run step 2; do not edit the vocabulary. |
+| `Assets refused: tokenizer.json has SHA-256 ...` | `tokenizer.json` is not the publisher's file at the pinned revision. Re-run step 2; do not edit the tokenizer. |
 | `Assets refused: ... differs from its manifest SHA-256`, `... is missing`, `... is not in the manifest` | The package was changed, damaged or mixed with files from another conversion. Re-run step 2 into a new folder. |
 | `package does not declare the MiniLM encoder contract` | The folder holds a different Core AI package. Re-run `author.py`. |
-| `Input refused: 140 tokens, more than the example limit of 128` | Shorten the text, or add `--truncate`. |
+| `Input refused: more than the example limit of 128 tokens` | Shorten the text, or add `--truncate`. |
 | `Input refused: text has no tokens` | The text is empty or contains only spaces and control characters. |
 | `DynamisNPU runtime unavailable: UNSUPPORTED_PLATFORM` | Not an Apple silicon Mac with macOS 27, or not an arm64 JDK 25. |
 | `Module org.dynamisengine.npu not found` | Run from `npu-work`, where `dynamis-npu-0.1.0.jar` is. |
@@ -222,8 +234,14 @@ text ──WordPieceTokenizer──▶ input_ids, attention_mask (int32 [1,128])
 
 ## Licences
 
-DynamisNPU is Apache-2.0. The model's weights and vocabulary are Apache-2.0 (see the model card in `minilm-source/README.md` and the generated `NOTICE.txt`). `coreai-core` is BSD-3-Clause and is used only during preparation. Keep `NOTICE.txt` with the converted package if you share it.
+DynamisNPU is Apache-2.0. BurrToken is Apache-2.0; its JAR carries its own notices, including the Unicode License for its character data. The model's weights and tokenizer are Apache-2.0 (see the model card in `minilm-source/README.md` and the generated `NOTICE.txt`). `coreai-core` is BSD-3-Clause and is used only during preparation. Keep `NOTICE.txt` with the converted package if you share it.
+
+## Rolling back
+
+Earlier versions of this example carried their own tokenizer and needed no BurrToken. To use one, follow its README in a new, empty folder, for example the previously qualified revision `9826d988f26cd2a4c832985846b8e2f0ddef9046` (`https://github.com/ljramones/DynamisNPU/tree/9826d988f26cd2a4c832985846b8e2f0ddef9046/examples/10-sentence-embeddings`). Its `minilm` folder holds `vocab.txt` instead of `tokenizer.json`, so the two versions' prepared folders are not interchangeable; re-run its step 2. Lessons 01–09 are unaffected either way.
 
 ## Next
 
-Swap in your own corpus, or embed documents in your own application with `SentenceEncoder`: create one per process, call `embed` for each text, and close it when you are done.
+Swap in your own corpus, or embed documents in your own application with `SentenceEncoder`: create one per process, call `embed` for each text, and close it when you are done. Your application then needs `burrtoken-2.2.0.jar` on its class path too.
+
+The `pair` command embeds each text on its own. It does not use BERT's two-sentence input, so BurrToken's rules for sentence pairs (including an empty second text) do not apply here.

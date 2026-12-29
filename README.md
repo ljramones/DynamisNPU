@@ -39,7 +39,7 @@ The example prints `ABI 2 resource b08cb133c1044ab2f534a68e5095e77ca6171a206d28a
 - expected output;
 - removal.
 
-**New to DynamisNPU?** [Getting Started](docs/Getting-Started.md) goes from download to a checked prediction. Ten runnable [examples](examples/README.md) follow: nine with the tiny test model, and [lesson 10](examples/10-sentence-embeddings/README.md), which ranks text by meaning with a real sentence-embedding model (a one-time Python 3.11 conversion step; at most 128 tokens per text). The [Developer Guide](docs/Developer-Guide.md) explains the rules and limits.
+**New to DynamisNPU?** [Getting Started](docs/Getting-Started.md) goes from download to a checked prediction. Ten runnable [examples](examples/README.md) follow: nine with the tiny test model, and [lesson 10](examples/10-sentence-embeddings/README.md), which ranks text by meaning with a real sentence-embedding model (a one-time Python 3.11 conversion step and its own tokenizer JAR, BurrToken 2.2.0; at most 128 tokens per text). The [Developer Guide](docs/Developer-Guide.md) explains the rules and limits.
 
 **Support limits**
 

@@ -15,7 +15,7 @@ Ten runnable Java 25 lessons for DynamisNPU 0.1.0, each with its own README. Les
 | [07-error-handling](07-error-handling/README.md) | Every documented error outcome, and recovery. |
 | [08-execution-receipts](08-execution-receipts/README.md) | Read a prediction's receipt: identity, policy, copies and what stays unknown. |
 | [09-performance](09-performance/README.md) | Measure latency honestly: warm-up, a defined timed boundary, median and tail. |
-| [10-sentence-embeddings](10-sentence-embeddings/README.md) | A real pretrained model: sentence embeddings and semantic search with all-MiniLM-L6-v2. Needs a one-time model download and conversion with Python 3.11; at most 128 tokens per text. |
+| [10-sentence-embeddings](10-sentence-embeddings/README.md) | A real pretrained model: sentence embeddings and semantic search with all-MiniLM-L6-v2. Needs a one-time model download and conversion with Python 3.11, and its own tokenizer JAR, BurrToken 2.2.0 (lessons 01–09 do not); at most 128 tokens per text. |
 | [maven-consumer](maven-consumer/README.md) | Build lesson 03 with Maven from a local repository. |
 
 **Check all lessons at once.**

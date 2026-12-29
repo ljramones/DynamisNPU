@@ -111,7 +111,7 @@ The last line must be `PASS`. The scores differ from the float64 reference by fa
 ## Next steps
 
 - Work through the lessons in order: [examples/README.md](../examples/README.md).
-- For a real pretrained model, [lesson 10](../examples/10-sentence-embeddings/README.md) ranks text by meaning with sentence embeddings. It needs a one-time model preparation step with Python 3.11 (the Java program itself needs no Python), and accepts at most 128 tokens per text.
+- For a real pretrained model, [lesson 10](../examples/10-sentence-embeddings/README.md) ranks text by meaning with sentence embeddings. It needs a one-time model preparation step with Python 3.11 (the Java program itself needs no Python) and its own tokenizer JAR, BurrToken 2.2.0, and accepts at most 128 tokens per text.
 - To use Maven instead, see [examples/maven-consumer](../examples/maven-consumer/README.md).
 - The concepts, rules and limits are in the [Developer Guide](Developer-Guide.md).
 

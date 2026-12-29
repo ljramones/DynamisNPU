@@ -17,6 +17,11 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.dynamisengine.burrtoken.ModelInput;
+import org.dynamisengine.burrtoken.ModelInputOptions;
+import org.dynamisengine.burrtoken.ModelInputs;
+import org.dynamisengine.burrtoken.Tokenizer;
+import org.dynamisengine.burrtoken.TokenizerFailure;
 import org.dynamisengine.npu.ComputePolicy;
 import org.dynamisengine.npu.FunctionSignature;
 import org.dynamisengine.npu.ModelArtifact;
@@ -29,12 +34,14 @@ import org.dynamisengine.npu.Tensor;
 import org.dynamisengine.npu.TensorSpec;
 
 /**
- * Text to a unit-length 384-dimensional sentence embedding: WordPiece tokens, the MiniLM encoder through DynamisNPU,
- * then mean pooling over real tokens and L2 normalization, each applied once, here in Java.
+ * Text to a unit-length 384-dimensional sentence embedding: the publisher's tokenizer through BurrToken 2.2.0, the
+ * MiniLM encoder through DynamisNPU, then mean pooling over real tokens and L2 normalization, each applied once, here in
+ * Java.
  *
- * <p>Before anything is loaded, {@link #verify} checks the assets: the vocabulary against the publisher's SHA-256 pinned
- * below, and the converted package against the manifest that author.py wrote when it made the package. The model is then
- * prepared and its session opened once; every {@link #embed} call reuses them.
+ * <p>Before anything is loaded, {@link #verify} checks the assets: the publisher's tokenizer.json against the SHA-256
+ * pinned below, and the converted package against the manifest that author.py wrote when it made the package. BurrToken
+ * then loads tokenizer.json only if it has the trusted definition identity pinned below, and confirms it read the pinned
+ * bytes. The model is then prepared and its session opened once; every {@link #embed} call reuses them.
  */
 final class SentenceEncoder implements AutoCloseable {
     static final String NAME = "minilm-l6-seq128";
@@ -44,6 +51,10 @@ final class SentenceEncoder implements AutoCloseable {
     // Pinned here, independently of anything generated on your machine.
     static final String MODEL = "sentence-transformers/all-MiniLM-L6-v2";
     static final String REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41";
+    static final String TOKENIZER_SHA256 = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037";
+    /** BurrToken's identity for the tokenizer that file defines (normalization, splitting, vocabulary, special tokens). */
+    static final String DEFINITION = "burr.hf-wordpiece.v3:c8b5ea7807f47995c06844b8d9cf0137b59e0afbf8216bc986eb714f204a8f45";
+    /** The vocabulary the package's embedding table was built for; author.py writes it into the manifest. */
     static final String VOCAB_SHA256 = "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3";
     static final String CONTRACT = "main input_ids:int32:1x" + LENGTH + " attention_mask:int32:1x" + LENGTH
             + " -> last_hidden_state:float32:1x" + LENGTH + "x" + DIMENSION;
@@ -51,17 +62,23 @@ final class SentenceEncoder implements AutoCloseable {
     private static final Pattern FILE_LINE = Pattern.compile("file ([0-9a-f]{64}) (0|[1-9][0-9]{0,11}) (\\S+)");
     private static final Pattern SEGMENT = Pattern.compile("[A-Za-z0-9._-]+");
 
-    private final WordPieceTokenizer tokenizer;
+    private static final ModelInputOptions REFUSE = ModelInputOptions.refusing(LENGTH).withParseSpecial(true);
+    private static final ModelInputOptions TRUNCATE = ModelInputOptions.truncating(LENGTH).withParseSpecial(true);
+
+    private final ModelInputs inputs;
     private final ModelArtifact artifact;
     private final NpuModel model;
     private final NpuSession session;
     private final boolean truncate;
 
     /** One embedding and what produced it. */
-    record Embedding(float[] vector, int tokens, int pieces, boolean truncated, Prediction prediction) {}
+    record Embedding(float[] vector, int tokens, boolean truncated, Prediction prediction) {}
 
-    /** Assets that passed {@link #verify}: the vocabulary bytes that were hashed, and the checked package. */
-    record Assets(byte[] vocab, Path modelPackage) {}
+    /** The model's two input tensors for one text, exactly as {@link #embed} passes them to Tensor.ofInt32. */
+    record Inputs(int[] ids, int[] mask, int tokens, boolean truncated) {}
+
+    /** Assets that passed {@link #verify}: the checked tokenizer.json and package. */
+    record Assets(Path tokenizer, Path modelPackage) {}
 
     /** The assets are present but fail an integrity check. Nothing has been loaded. */
     static final class Refused extends IOException {
@@ -77,7 +94,7 @@ final class SentenceEncoder implements AutoCloseable {
     }
 
     SentenceEncoder(Assets assets, ComputePolicy policy, boolean truncate) throws IOException {
-        this.tokenizer = WordPieceTokenizer.load(assets.vocab());
+        this.inputs = loadTokenizer(assets).modelInputs();
         this.truncate = truncate;
         this.artifact = ModelArtifact.inspect(assets.modelPackage());
         NpuModel prepared = artifact.prepare(policy);
@@ -92,10 +109,10 @@ final class SentenceEncoder implements AutoCloseable {
     }
 
     /**
-     * Checks the assets folder without loading native code or the model. vocab.txt must have the pinned SHA-256; its bytes
-     * are returned so the tokenizer parses exactly what was hashed. The manifest must name this model, revision, contract
-     * and vocabulary, and list every file of the package with its size and SHA-256: the package must contain exactly
-     * those regular files, unchanged, and nothing else (no symbolic links).
+     * Checks the assets folder without loading native code, the tokenizer or the model. tokenizer.json must have the
+     * pinned SHA-256. The manifest must name this model, revision, contract and vocabulary, and list every file of the
+     * package with its size and SHA-256: the package must contain exactly those regular files, unchanged, and nothing else
+     * (no symbolic links).
      *
      * <p>The manifest is generated on your machine, so it detects a damaged, incomplete, stale or mixed-up package. It
      * cannot prove authenticity: someone who replaces both the package and its manifest is not detected here (the
@@ -104,24 +121,44 @@ final class SentenceEncoder implements AutoCloseable {
      * @throws IOException if a required file is missing; {@link Refused} if a check fails
      */
     static Assets verify(Path dir) throws IOException {
-        Path vocab = dir.resolve("vocab.txt"), manifest = dir.resolve(MANIFEST), modelPackage = dir.resolve(PACKAGE);
-        if (!Files.exists(vocab, LinkOption.NOFOLLOW_LINKS) || !Files.exists(modelPackage, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("expected vocab.txt and " + PACKAGE + " in " + dir + " (see the README, \"Prepare the model\")");
+        Path tokenizer = dir.resolve("tokenizer.json"), manifest = dir.resolve(MANIFEST), modelPackage = dir.resolve(PACKAGE);
+        if (!Files.exists(tokenizer, LinkOption.NOFOLLOW_LINKS) || !Files.exists(modelPackage, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("expected tokenizer.json and " + PACKAGE + " in " + dir + " (see the README, \"Prepare the model\")");
         }
         if (!Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
             throw new Refused(MANIFEST + " is missing from " + dir + "; prepare the model again with author.py");
         }
-        if (!Files.isRegularFile(vocab, LinkOption.NOFOLLOW_LINKS)) throw new Refused("vocab.txt is not a regular file");
+        if (!Files.isRegularFile(tokenizer, LinkOption.NOFOLLOW_LINKS)) throw new Refused("tokenizer.json is not a regular file");
         if (!Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS)) throw new Refused(MANIFEST + " is not a regular file");
         if (!Files.isDirectory(modelPackage, LinkOption.NOFOLLOW_LINKS)) throw new Refused(PACKAGE + " is not a directory");
 
-        byte[] vocabBytes = Files.readAllBytes(vocab);
-        String vocabSha = HexFormat.of().formatHex(sha256().digest(vocabBytes));
-        if (!vocabSha.equals(VOCAB_SHA256)) {
-            throw new Refused("vocab.txt has SHA-256 " + vocabSha + ", not the publisher's " + VOCAB_SHA256 + " (revision " + REVISION + ")");
+        String tokenizerSha = sha256(tokenizer);
+        if (!tokenizerSha.equals(TOKENIZER_SHA256)) {
+            throw new Refused("tokenizer.json has SHA-256 " + tokenizerSha + ", not the publisher's " + TOKENIZER_SHA256 + " (revision " + REVISION + ")");
         }
         verifyPackage(manifest, modelPackage);
-        return new Assets(vocabBytes, modelPackage);
+        return new Assets(tokenizer, modelPackage);
+    }
+
+    /**
+     * Loads the checked tokenizer.json with BurrToken's experimental Hugging Face WordPiece support. BurrToken refuses the
+     * file unless its definition has the identity pinned in {@link #DEFINITION}; the bytes it actually read must also have
+     * the pinned SHA-256 (the file cannot have changed since {@link #verify}). Declared truncation and padding in the file
+     * are recorded by BurrToken but never applied: this class chooses the frame.
+     *
+     * @throws Refused if BurrToken refuses the definition or read other bytes
+     */
+    static Tokenizer loadTokenizer(Assets assets) throws IOException {
+        Tokenizer tokenizer;
+        try {
+            tokenizer = Tokenizer.loadExperimental(assets.tokenizer(), DEFINITION);
+        } catch (IllegalArgumentException e) {
+            String code = e instanceof TokenizerFailure f ? f.code() + ": " : "";
+            throw new Refused("tokenizer.json is not the pinned tokenizer definition (" + code + e.getMessage() + ")");
+        }
+        String read = tokenizer.provenance().map(Tokenizer.Provenance::fileSha256).orElse("none");
+        if (!read.equals(TOKENIZER_SHA256)) throw new Refused("tokenizer.json changed while it was loaded (SHA-256 " + read + ")");
+        return tokenizer;
     }
 
     private static void verifyPackage(Path manifestFile, Path modelPackage) throws IOException {
@@ -232,24 +269,52 @@ final class SentenceEncoder implements AutoCloseable {
         return model;
     }
 
-    WordPieceTokenizer tokenizer() {
-        return tokenizer;
+    /** This encoder's input tensors for one text; see {@link #inputs(ModelInputs, String, boolean)}. */
+    Inputs inputs(String text) {
+        return inputs(inputs, text, truncate);
     }
 
     /**
-     * Embeds one text. Throws IllegalArgumentException for text with no tokens or, without truncation, more than
-     * {@value #LENGTH} tokens; NpuException if the prediction fails; ArithmeticException for non-finite or zero output.
+     * One text as the model's input tensors: [CLS] pieces [SEP], then padding with ID 0 and mask 0 to {@value #LENGTH},
+     * as BurrToken frames it for this tokenizer. Literal special tokens in the text, such as [SEP], are read as those
+     * tokens, as in the publisher's tokenizer. Text with more than {@value #LENGTH} - 2 pieces is refused, or with
+     * {@code truncate} cut to its first {@value #LENGTH} - 2 pieces. Text with no pieces is refused. Token type IDs must
+     * be 0: author.py builds token type 0 into the package.
+     *
+     * @throws IllegalArgumentException for text with no pieces, too many pieces without truncation, or malformed UTF-16
+     */
+    static Inputs inputs(ModelInputs inputs, String text, boolean truncate) {
+        ModelInput in;
+        try {
+            in = inputs.single(text, truncate ? TRUNCATE : REFUSE);
+        } catch (IllegalArgumentException e) {
+            if (e instanceof TokenizerFailure f && f.code() == TokenizerFailure.Code.LIMIT_EXCEEDED) {
+                throw new IllegalArgumentException("more than the example limit of " + LENGTH + " tokens (" + e.getMessage()
+                        + "); use --truncate to keep the first " + LENGTH, e);
+            }
+            throw e;
+        }
+        if (in.length() == 2) throw new IllegalArgumentException("text has no tokens (empty or only whitespace and control characters)");
+        int[] types = in.tokenTypeIds();
+        for (int t : types) if (t != 0) throw new IllegalStateException("token type " + t + "; the package supports type 0 only");
+        if (in.width() != LENGTH) throw new IllegalStateException("model input width " + in.width() + ", expected " + LENGTH);
+        return new Inputs(in.inputIds(), in.attentionMask(), in.length(), in.truncated());
+    }
+
+    /**
+     * Embeds one text. Throws IllegalArgumentException for text with no tokens, malformed UTF-16 or, without truncation,
+     * more than {@value #LENGTH} tokens; NpuException if the prediction fails; ArithmeticException for non-finite or zero
+     * output.
      */
     Embedding embed(String text) {
-        var enc = tokenizer.encode(text, LENGTH, truncate);
-        if (enc == null) throw new IllegalArgumentException("text has no tokens (empty or only whitespace and control characters)");
+        Inputs in = inputs(inputs, text, truncate);
         long[] shape = {1, LENGTH};
-        Prediction p = session.predict(Map.of("input_ids", Tensor.ofInt32(shape, enc.ids()),
-                "attention_mask", Tensor.ofInt32(shape, enc.mask())));
+        Prediction p = session.predict(Map.of("input_ids", Tensor.ofInt32(shape, in.ids()),
+                "attention_mask", Tensor.ofInt32(shape, in.mask())));
         if (p.status() != NpuException.Code.OK) throw new NpuException(p.status(), "prediction failed");
         float[] hidden = p.outputs().get("last_hidden_state").toFloatArray();
         if (hidden.length != LENGTH * DIMENSION) throw new ArithmeticException("unexpected output size " + hidden.length);
-        return new Embedding(poolAndNormalize(hidden, enc.mask()), enc.tokens(), enc.pieces(), enc.truncated(), p);
+        return new Embedding(poolAndNormalize(hidden, in.mask()), in.tokens(), in.truncated(), p);
     }
 
     /** Mean of the token vectors where mask is 1 (padding excluded), then division by the L2 norm. */

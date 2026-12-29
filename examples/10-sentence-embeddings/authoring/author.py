@@ -9,8 +9,9 @@ One-time step; the Java example never needs Python. Pinned toolchain (the reposi
 <model-dir> holds the publisher files fetched by fetch-model.sh (verified against model.sha256). The script checks
 config.json, reads model.safetensors with NumPy only (no pickle, no remote code) and writes everything the Java example
 needs into <out-dir>: minilm-l6-seq128.aimodel, minilm-l6-seq128.manifest (the package's file list, sizes and SHA-256
-digests, which the Java example checks before loading), minilm-l6-seq128.json (the same provenance for people), vocab.txt
-and NOTICE.txt. It never runs the model.
+digests, which the Java example checks before loading), minilm-l6-seq128.json (the same provenance for people),
+tokenizer.json (the publisher's unmodified tokenizer, which the Java example loads with BurrToken) and NOTICE.txt. It
+never runs the model.
 
 The graph is the BERT encoder of sentence-transformers/all-MiniLM-L6-v2 (6 layers, hidden 384, 12 heads, exact erf GELU,
 LayerNorm eps 1e-12), written with coreai.authoring operations and the checkpoint's float32 weights:
@@ -52,6 +53,7 @@ MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
 SAFETENSORS_SHA256 = "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db"
 VOCAB_SHA256 = "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+TOKENIZER_SHA256 = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"
 CONTRACT = (f"main input_ids:int32:1x{SEQ} attention_mask:int32:1x{SEQ} -> last_hidden_state:float32:1x{SEQ}x{HIDDEN}")
 SAFE_PATH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 CONFIG = {"model_type": "bert", "hidden_size": HIDDEN, "num_hidden_layers": LAYERS, "num_attention_heads": HEADS,
@@ -59,7 +61,7 @@ CONFIG = {"model_type": "bert", "hidden_size": HIDDEN, "num_hidden_layers": LAYE
           "max_position_embeddings": 512, "type_vocab_size": 2, "position_embedding_type": "absolute"}
 NOTICE = """minilm-l6-seq128.aimodel is derived from sentence-transformers/all-MiniLM-L6-v2
 (https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2, revision {rev}),
-licensed under the Apache License, Version 2.0. vocab.txt is that model's unmodified vocabulary file.
+licensed under the Apache License, Version 2.0. tokenizer.json is that model's unmodified tokenizer file.
 The weights were converted unchanged (float32) into a Core AI graph by
 examples/10-sentence-embeddings/authoring/author.py; pooling and normalization are applied by the caller.
 """
@@ -132,9 +134,9 @@ def heads(x):
 
 
 def main(model_dir: Path, out_dir: Path) -> None:
-    st, vocab = model_dir / "model.safetensors", model_dir / "vocab.txt"
-    if sha256(st) != SAFETENSORS_SHA256 or sha256(vocab) != VOCAB_SHA256:
-        sys.exit(f"{model_dir}: model.safetensors or vocab.txt differs from the pinned revision {REVISION}")
+    st, vocab, tokenizer = model_dir / "model.safetensors", model_dir / "vocab.txt", model_dir / "tokenizer.json"
+    if sha256(st) != SAFETENSORS_SHA256 or sha256(vocab) != VOCAB_SHA256 or sha256(tokenizer) != TOKENIZER_SHA256:
+        sys.exit(f"{model_dir}: model.safetensors, vocab.txt or tokenizer.json differs from the pinned revision {REVISION}")
     config = json.loads((model_dir / "config.json").read_text())
     wrong = {k: config.get(k) for k, v in CONFIG.items() if config.get(k) != v}
     if wrong:
@@ -200,7 +202,7 @@ def main(model_dir: Path, out_dir: Path) -> None:
     }
     (out_dir / f"{NAME}.json").write_text(json.dumps(manifest, indent=2) + "\n")
     write_manifest(asset, out_dir)
-    (out_dir / "vocab.txt").write_bytes(vocab.read_bytes())
+    (out_dir / "tokenizer.json").write_bytes(tokenizer.read_bytes())
     (out_dir / "NOTICE.txt").write_text(NOTICE.format(rev=REVISION))
     print(json.dumps(manifest, indent=2))
 
