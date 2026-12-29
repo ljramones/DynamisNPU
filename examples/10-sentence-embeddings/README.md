@@ -28,6 +28,14 @@ tar -xzf dynamis-npu-main.tar.gz --strip-components=1 DynamisNPU-main/examples/1
 
 The checksum line must print `dynamis-npu-0.1.0.jar: OK`. Stop if it does not.
 
+`main` can change. For exactly the qualified example sources, replace the last two lines with:
+
+```sh
+rev=9826d988f26cd2a4c832985846b8e2f0ddef9046
+curl -fsSL -o dynamis-npu-examples.tar.gz "https://github.com/ljramones/DynamisNPU/archive/$rev.tar.gz"
+tar -xzf dynamis-npu-examples.tar.gz --strip-components=1 "DynamisNPU-$rev/examples/10-sentence-embeddings"
+```
+
 ## 2. Prepare the model (once)
 
 ```sh
@@ -41,7 +49,7 @@ python3.11 -m venv .venv-authoring
 - `author.py` checks `config.json`, reads the weights with NumPy and writes the Core AI package. It never runs the model.
 - The result is the folder `minilm`: `minilm-l6-seq128.aimodel` (a directory, about 86 MB), `minilm-l6-seq128.manifest` (every package file with its size and SHA-256), `minilm-l6-seq128.json` (the same provenance for people), `vocab.txt` and `NOTICE.txt`. Keep them together and unchanged.
 
-After this step you may delete `minilm-source`, `.venv-authoring` and `dynamis-npu-main.tar.gz`. Everything below works offline.
+After this step you may delete `minilm-source`, `.venv-authoring` and the downloaded `.tar.gz` archive. Everything below works offline.
 
 ## 3. Compile
 

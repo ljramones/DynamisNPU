@@ -1,6 +1,6 @@
 # DynamisNPU examples
 
-Nine short, runnable Java 25 lessons for DynamisNPU 0.1.0. Each lesson is one source file with its own README. Each runs on its own after the shared setup, using only the released JAR and the tiny public test model.
+Ten runnable Java 25 lessons for DynamisNPU 0.1.0, each with its own README. Lessons 01–09 are one source file each and use only the released JAR and the tiny public test model. Lesson 10 adds a real sentence-embedding model that you download and convert once.
 
 **Setup.** Follow [Getting Started](../docs/Getting-Started.md) through “Get the test model”. Run every command from the resulting working directory, `npu-work`. You need an arm64 JDK 25, installed separately: macOS does not include one.
 
@@ -15,6 +15,7 @@ Nine short, runnable Java 25 lessons for DynamisNPU 0.1.0. Each lesson is one so
 | [07-error-handling](07-error-handling/README.md) | Every documented error outcome, and recovery. |
 | [08-execution-receipts](08-execution-receipts/README.md) | Read a prediction's receipt: identity, policy, copies and what stays unknown. |
 | [09-performance](09-performance/README.md) | Measure latency honestly: warm-up, a defined timed boundary, median and tail. |
+| [10-sentence-embeddings](10-sentence-embeddings/README.md) | A real pretrained model: sentence embeddings and semantic search with all-MiniLM-L6-v2. Needs a one-time model download and conversion with Python 3.11; at most 128 tokens per text. |
 | [maven-consumer](maven-consumer/README.md) | Build lesson 03 with Maven from a local repository. |
 
 **Check all lessons at once.**
@@ -30,4 +31,6 @@ The script checks exactly the nine lessons listed in it, 01 to 09, and refuses t
 
 The directories `stateless/` and `placement/` predate these lessons. They are the release qualification's own harnesses, not tutorials.
 
-Ideas for later lessons, outside this set: a pretrained model end to end, converting a model to `.aimodel`, embeddings, and integrating the library into a larger application.
+**Lesson 10 is separate.** It needs prepared model assets, so `verify.sh` does not check it; its README has its own setup, checks and expected output. Its one-time preparation uses Python 3.11 to convert the published weights; after that the Java program runs offline, with no Python or PyTorch.
+
+Ideas for later lessons, outside this set: converting other models to `.aimodel`, and integrating the library into a larger application.

@@ -39,11 +39,19 @@ All seven lines must end in `OK`. Stop if any says `FAILED`: delete the files an
 
 ## 3. Get the examples
 
-The examples live in the [`examples/`](../examples/README.md) directory of the repository. Extract just that directory:
+The examples live in the [`examples/`](../examples/README.md) directory of the repository. Extract just that directory from the `main` branch:
 
 ```sh
 curl -fsSLo dynamis-npu-main.tar.gz https://github.com/ljramones/DynamisNPU/archive/refs/heads/main.tar.gz
 tar -xzf dynamis-npu-main.tar.gz --strip-components=1 DynamisNPU-main/examples
+```
+
+`main` can change after this guide was written. To get exactly the example sources that were qualified with it, use this commit instead of `main` (the library and test model stay pinned to `v0.1.0` either way):
+
+```sh
+rev=9826d988f26cd2a4c832985846b8e2f0ddef9046
+curl -fsSLo dynamis-npu-examples.tar.gz "https://github.com/ljramones/DynamisNPU/archive/$rev.tar.gz"
+tar -xzf dynamis-npu-examples.tar.gz --strip-components=1 "DynamisNPU-$rev/examples"
 ```
 
 ## 4. Get the test model
@@ -64,7 +72,7 @@ All seven lines must end in `OK`. Your working directory now holds:
 ```text
 npu-work/
   dynamis-npu-0.1.0.jar        the library, with its native bridge inside
-  examples/                    nine lessons, 01 to 09
+  examples/                    lessons 01 to 09; lesson 10 has its own setup
   fixture/
     tiny-mlp.aimodel/          the model package (a directory)
     x.f32                      the input: 1 x 16 x 64 float32, little-endian
@@ -103,6 +111,7 @@ The last line must be `PASS`. The scores differ from the float64 reference by fa
 ## Next steps
 
 - Work through the lessons in order: [examples/README.md](../examples/README.md).
+- For a real pretrained model, [lesson 10](../examples/10-sentence-embeddings/README.md) ranks text by meaning with sentence embeddings. It needs a one-time model preparation step with Python 3.11 (the Java program itself needs no Python), and accepts at most 128 tokens per text.
 - To use Maven instead, see [examples/maven-consumer](../examples/maven-consumer/README.md).
 - The concepts, rules and limits are in the [Developer Guide](Developer-Guide.md).
 
