@@ -19,7 +19,7 @@ public final class InspectModel {
         Path fixture = Path.of(args.length > 0 ? args[0] : "fixture");
         Path asset = fixture.resolve("tiny-mlp.aimodel");
         if (!Files.isDirectory(asset)) {
-            System.err.println("Model package not found: " + asset + " (see docs/Getting-Started.md, step 3)");
+            System.err.println("Model package not found: " + asset + " (see \"Get the test model\" in docs/Getting-Started.md)");
             System.exit(2);
         }
 

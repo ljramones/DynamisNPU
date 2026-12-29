@@ -2,7 +2,7 @@
 
 **Objective.** Read the receipt that every prediction returns, and tell what it establishes from what stays unknown.
 
-**Prerequisites.** Steps 1–4 of Getting Started.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Get the test model”.
 
 **Working directory:** `npu-work`.
 

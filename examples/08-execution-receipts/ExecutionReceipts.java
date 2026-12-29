@@ -1,4 +1,6 @@
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -29,10 +31,13 @@ public final class ExecutionReceipts {
     public static void main(String[] args) throws IOException {
         Path fixture = Path.of(args.length > 0 ? args[0] : "fixture");
         if (!Files.isRegularFile(fixture.resolve("x.f32")) || !Files.isDirectory(fixture.resolve("tiny-mlp.aimodel"))) {
-            System.err.println("Fixture not found at " + fixture + " (see docs/Getting-Started.md, step 3)");
+            System.err.println("Fixture not found at " + fixture + " (see \"Get the test model\" in docs/Getting-Started.md)");
             System.exit(2);
         }
-        Tensor x = Tensor.of(ScalarType.FLOAT32, new long[] {1, 16, 64}, Files.readAllBytes(fixture.resolve("x.f32")));
+        // Check the input file before anything is loaded: exactly 1,024 finite float32 values.
+        byte[] input = read(fixture, "x.f32", 16 * 64, Float.BYTES);
+        finiteFloats(input, "x.f32");
+        Tensor x = Tensor.of(ScalarType.FLOAT32, new long[] {1, 16, 64}, input);
         ModelArtifact artifact = ModelArtifact.inspect(fixture.resolve("tiny-mlp.aimodel"));
         Prediction first, second;
         try (NpuModel model = artifact.prepare(ComputePolicy.CPU_ONLY); NpuSession session = model.openSession("main")) {
@@ -101,5 +106,26 @@ public final class ExecutionReceipts {
         int from = section == null ? 0 : json.indexOf("\"" + section + "\"");
         Matcher m = Pattern.compile("\"" + key + "\"\\s*:\\s*\\[([^\\]]*)\\]").matcher(json);
         return from >= 0 && m.find(from) ? "[" + m.group(1).replace("\"", "").replaceAll("\\s+", "") + "]" : "(absent)";
+    }
+
+    /** Reads a fixture file that must hold exactly {@code count} values of {@code width} bytes: no more, no fewer, no partial value. */
+    static byte[] read(Path fixture, String name, int count, int width) throws IOException {
+        Path file = fixture.resolve(name);
+        if (!Files.isRegularFile(file)) reject(name + " is missing");
+        byte[] raw = Files.readAllBytes(file);
+        if (raw.length != count * width) reject(name + " holds " + raw.length + " bytes, not " + count * width + " (" + count + " values)");
+        return raw;
+    }
+
+    static float[] finiteFloats(byte[] raw, String name) {
+        float[] out = new float[raw.length / Float.BYTES];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(out);
+        for (int i = 0; i < out.length; i++) if (!Float.isFinite(out[i])) reject(name + " value " + i + " is " + out[i]);
+        return out;
+    }
+
+    static void reject(String why) {
+        System.err.println("Fixture rejected: " + why + " (see \"Get the test model\" in docs/Getting-Started.md)");
+        System.exit(2);
     }
 }

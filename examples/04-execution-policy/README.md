@@ -2,7 +2,7 @@
 
 **Objective.** Run the same input CPU-only and with a Neural Engine preference, check each against its bound, and see which restrictions Core AI refuses.
 
-**Prerequisites.** Steps 1–4 of Getting Started.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Get the test model”.
 
 **Working directory:** `npu-work`.
 

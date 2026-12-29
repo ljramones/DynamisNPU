@@ -28,11 +28,11 @@ public final class SessionReuse {
     public static void main(String[] args) throws IOException {
         Path fixture = Path.of(args.length > 0 ? args[0] : "fixture");
         if (!Files.isRegularFile(fixture.resolve("x.f32")) || !Files.isDirectory(fixture.resolve("tiny-mlp.aimodel"))) {
-            System.err.println("Fixture not found at " + fixture + " (see docs/Getting-Started.md, step 3)");
+            System.err.println("Fixture not found at " + fixture + " (see \"Get the test model\" in docs/Getting-Started.md)");
             System.exit(2);
         }
-        float[] base = new float[16 * 64];
-        ByteBuffer.wrap(Files.readAllBytes(fixture.resolve("x.f32"))).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(base);
+        // Check the input file before anything is loaded: exactly 1,024 finite float32 values.
+        float[] base = finiteFloats(read(fixture, "x.f32", 16 * 64, Float.BYTES), "x.f32");
         long[] shape = {1, 16, 64};
         // Three different valid inputs: the fixture input, the same values halved, and their negation.
         List<Tensor> inputs = List.of(Tensor.ofFloat32(shape, base), Tensor.ofFloat32(shape, scaled(base, 0.5f)),
@@ -83,5 +83,26 @@ public final class SessionReuse {
         float[] out = new float[values.length];
         for (int i = 0; i < values.length; i++) out[i] = values[i] * factor;
         return out;
+    }
+
+    /** Reads a fixture file that must hold exactly {@code count} values of {@code width} bytes: no more, no fewer, no partial value. */
+    static byte[] read(Path fixture, String name, int count, int width) throws IOException {
+        Path file = fixture.resolve(name);
+        if (!Files.isRegularFile(file)) reject(name + " is missing");
+        byte[] raw = Files.readAllBytes(file);
+        if (raw.length != count * width) reject(name + " holds " + raw.length + " bytes, not " + count * width + " (" + count + " values)");
+        return raw;
+    }
+
+    static float[] finiteFloats(byte[] raw, String name) {
+        float[] out = new float[raw.length / Float.BYTES];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(out);
+        for (int i = 0; i < out.length; i++) if (!Float.isFinite(out[i])) reject(name + " value " + i + " is " + out[i]);
+        return out;
+    }
+
+    static void reject(String why) {
+        System.err.println("Fixture rejected: " + why + " (see \"Get the test model\" in docs/Getting-Started.md)");
+        System.exit(2);
     }
 }

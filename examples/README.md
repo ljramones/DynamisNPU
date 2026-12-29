@@ -2,7 +2,7 @@
 
 Nine short, runnable Java 25 lessons for DynamisNPU 0.1.0. Each lesson is one source file with its own README. Each runs on its own after the shared setup, using only the released JAR and the tiny public test model.
 
-**Setup.** Follow steps 1–4 of [Getting Started](../docs/Getting-Started.md). Run every command from the resulting working directory, `npu-work`.
+**Setup.** Follow [Getting Started](../docs/Getting-Started.md) through “Get the test model”. Run every command from the resulting working directory, `npu-work`. You need an arm64 JDK 25, installed separately: macOS does not include one.
 
 | Lesson | What it shows |
 |---|---|
@@ -24,7 +24,7 @@ sh examples/verify.sh          # compile each lesson; loads no native code
 sh examples/verify.sh --run    # compile, then run each lesson in a fresh JVM
 ```
 
-`--run` prints `passed` or `FAILED` for each lesson and exits non-zero if any failed. Each lesson's output is kept in `classes/<lesson>.out`.
+The script checks exactly the nine lessons listed in it, 01 to 09, and refuses to start if one is missing or an unexpected lesson source is present. Each run compiles into a new, empty temporary directory, so classes from earlier runs are never used. It prints a line per lesson, then the counts with their denominator: `Compiled 9 of 9 lessons.` and, with `--run`, `Ran 9 of 9 lessons: 9 passed, 0 failed.` The exit status is 0 only when all nine compiled (and, with `--run`, passed); 1 otherwise; 2 for an unknown argument. The last line names the directory that holds the classes and each lesson's output.
 
 **What the lessons do not show.** No lesson can show where Core AI ran a prediction: per-call placement is not observable through this library. No lesson makes speed or energy claims. Lesson 09's numbers are illustrative and machine-dependent.
 

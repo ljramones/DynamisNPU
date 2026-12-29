@@ -2,7 +2,7 @@
 
 **Objective.** Pass input from, and receive output into, native memory you own (the Java 25 Foreign Function and Memory API), using strided layouts, and account for every copy.
 
-**Prerequisites.** Steps 1–4 of Getting Started. Familiarity with `Arena` and `MemorySegment` helps.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Get the test model”. Familiarity with `Arena` and `MemorySegment` helps.
 
 **Working directory:** `npu-work`.
 

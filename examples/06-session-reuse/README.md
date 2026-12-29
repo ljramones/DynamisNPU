@@ -2,7 +2,7 @@
 
 **Objective.** Reuse one prepared model and session for several inputs, show that the results equal those of fresh sessions, and close resources deterministically.
 
-**Prerequisites.** Steps 1–4 of Getting Started.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Get the test model”.
 
 **Working directory:** `npu-work`.
 

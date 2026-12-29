@@ -2,7 +2,7 @@
 
 **Objective.** See the exact documented outcome of each kind of mistake, and show that the session recovers and never returns a stale result.
 
-**Prerequisites.** Steps 1–4 of Getting Started.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Get the test model”.
 
 **Working directory:** `npu-work`.
 

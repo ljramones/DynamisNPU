@@ -6,7 +6,7 @@ DynamisNPU 0.1.0 is distributed through GitHub Releases, not Maven Central. You 
 
 **Prerequisites.**
 
-- Steps 1–4 of [Getting Started](../../docs/Getting-Started.md): `npu-work` holds the four release files, `fixture/` and `examples/`.
+- [Getting Started](../../docs/Getting-Started.md) through “Get the test model”: `npu-work` holds the verified release files, `fixture/` and `examples/`.
 - Maven 3.9 or later (tested with 3.10.3).
 - Network access to Maven Central for four build plugins on first use: `maven-install-plugin` 3.1.4, `maven-resources-plugin` 3.3.1, `maven-compiler-plugin` 3.14.0 and `maven-dependency-plugin` 3.8.1. The DynamisNPU library itself comes only from the files you verified.
 

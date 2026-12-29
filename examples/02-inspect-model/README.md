@@ -2,7 +2,7 @@
 
 **Objective.** Open a model package, list its functions and the name, type and shape of every input and output, and release it without running a prediction.
 
-**Prerequisites.** Steps 1–4 of Getting Started.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Get the test model”.
 
 **Working directory:** `npu-work`.
 

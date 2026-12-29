@@ -13,7 +13,7 @@ DynamisNPU is a stateless JDK 25 Java bridge to Apple Core AI. It loads a Core A
 
 ## Platform and distribution
 
-- **Tested configuration:** an Apple M4 Max Mac (Mac16,5), macOS 27.0.1 (26A434) and Temurin 25.0.4 for arm64. The native library requires macOS 27 on Apple silicon; other macOS 27 releases, Macs and JDK 25 builds are untested.
+- **Tested configuration:** an Apple M4 Max Mac (Mac16,5), macOS 27.0.1 (26A434) and Temurin 25.0.4 for arm64. macOS does not include a JDK: install an arm64 JDK 25 separately. The native library requires macOS 27 on Apple silicon; other macOS 27 releases, Macs and JDK 25 builds are untested.
 - **Distribution:** [GitHub Releases](https://github.com/ljramones/DynamisNPU/releases/tag/v0.1.0), with SHA-256 checksums and no detached signatures. The library is not on Maven Central. Verify every download with `SHA256SUMS` before use.
 - **Native library:** the runtime JAR carries one arm64 library. At startup it is extracted into a private temporary directory, its SHA-256 is checked against the digest pinned in the JAR, and the directory is removed when the JVM exits normally. The library is ad hoc signed. Re-signing it, or repacking the JAR, changes the bytes and the check fails. Bundling the library in a hardened or notarized macOS application has not been qualified.
 - **Dependencies:** none. The module requires only `java.base`. The native library links macOS system libraries and frameworks, none of which is redistributed. It includes compiler-embedded portions of the Swift runtime under Swift's Runtime Library Exception (see `docs/release/0.1.0/RIGHTS.md` at the tag).

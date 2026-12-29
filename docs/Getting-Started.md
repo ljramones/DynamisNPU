@@ -1,6 +1,6 @@
 # Getting started with DynamisNPU 0.1.0
 
-This guide takes you from the GitHub release to a checked prediction in about ten minutes. You need no Swift, Xcode, Python or knowledge of Core AI: only a JDK, `curl`, `tar` and `shasum`, which macOS provides.
+This guide takes you from the GitHub release to a checked prediction in about ten minutes. You need no Swift, Xcode, Python or knowledge of Core AI. You need an arm64 JDK 25, which you install yourself (macOS does not include one; the tested build is Temurin 25 for macOS aarch64), and `curl`, `tar` and `shasum`, which macOS includes.
 
 DynamisNPU is a stateless Java 25 bridge to Apple Core AI. You can request CPU-only execution, which is enforced, or a Neural Engine preference. Under a preference Core AI decides placement and may use the GPU or the CPU instead. The library cannot tell which processor ran a particular call.
 
@@ -10,15 +10,16 @@ DynamisNPU is a stateless Java 25 bridge to Apple Core AI. You can request CPU-o
 |---|---|---|
 | Mac | Apple silicon (arm64), Mac16,5 (M4 Max) | Intel Macs are not supported |
 | macOS | 27.0.1 (26A434) | The library requires macOS 27; other 27.x releases are untested |
-| JDK | Temurin 25.0.4 for arm64 | Other arm64 JDK 25 builds are untested |
+| JDK | Temurin 25.0.4 for arm64 | Install it separately. Other arm64 JDK 25 builds are untested |
 
 ```sh
 uname -m
 sw_vers -productVersion
 java -version
+javac -version
 ```
 
-Expect `arm64`, a `27.` version and a Java `25` runtime. An `x86_64` result means an Intel Mac or an Intel JDK running under Rosetta; neither works.
+Expect `arm64`, a `27.` version, and `25` from both `java` and `javac`. An `x86_64` result means an Intel Mac or an Intel JDK running under Rosetta; neither works. If `java` is missing or older, install an arm64 JDK 25 and put its `bin` directory first on your `PATH` (for example `export PATH="$(/usr/libexec/java_home -v 25)/bin:$PATH"`).
 
 ## 2. Download and verify the release
 
@@ -116,7 +117,9 @@ The last line must be `PASS`. The scores differ from the float64 reference by fa
 | `WARNING: A restricted method ... has been called` | Add `--enable-native-access=org.dynamisengine.npu`. Do not disable the JDK's protections globally. |
 | `runtime unavailable: UNSUPPORTED_PLATFORM` | Not Apple silicon, not macOS, or an x86_64 JDK. |
 | `runtime unavailable: LIBRARY_REJECTED` | The native library inside the JAR does not match its pinned digest. Download the JAR again; do not re-sign or repack it. |
-| `Fixture not found` | Step 4 was skipped, or the program was started outside `npu-work`. |
+| `Fixture not found` | “Get the test model” was skipped, or the program was started outside `npu-work`. |
+| `Fixture rejected: ...` | A fixture file has the wrong size, a NaN or infinite value, or an impossible winner. Delete `fixture/` and repeat “Get the test model”, including its checksum step. |
+| `No such file or directory` for a path with spaces | Quote it: `"$HOME/My Projects/npu-work/fixture"`. Every command here works in folders whose names contain spaces when paths are quoted. |
 | A status such as `SHAPE_MISMATCH` | The input does not match what the model declares. See lesson 07. |
 
 The embedded native library is ad hoc signed, and the loader checks its SHA-256 before loading it. Re-signing the library or repacking the JAR changes those bytes, so the check fails. Shipping it inside a hardened or notarized macOS application has not been qualified.

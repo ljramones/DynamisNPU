@@ -30,13 +30,14 @@ public final class Performance {
         ComputePolicy policy = ComputePolicy.fromId(args.length > 2 ? args[2] : "cpu-only");
         if (reps < 10 || reps > 10_000) throw new IllegalArgumentException("repetitions must be 10 to 10,000");
         if (!Files.isRegularFile(fixture.resolve("x.f32")) || !Files.isDirectory(fixture.resolve("tiny-mlp.aimodel"))) {
-            System.err.println("Fixture not found at " + fixture + " (see docs/Getting-Started.md, step 3)");
+            System.err.println("Fixture not found at " + fixture + " (see \"Get the test model\" in docs/Getting-Started.md)");
             System.exit(2);
         }
-        Map<String, Tensor> inputs = Map.of("x", Tensor.of(ScalarType.FLOAT32, new long[] {1, 16, 64},
-                Files.readAllBytes(fixture.resolve("x.f32"))));
-        int[] expected = new int[16];
-        ByteBuffer.wrap(Files.readAllBytes(fixture.resolve("top.reference.i32"))).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(expected);
+        // Check the fixture files before anything is loaded: exact sizes, finite inputs, valid winners.
+        byte[] input = read(fixture, "x.f32", 16 * 64, Float.BYTES);
+        finiteFloats(input, "x.f32");
+        int[] expected = winners(read(fixture, "top.reference.i32", 16, Integer.BYTES), "top.reference.i32");
+        Map<String, Tensor> inputs = Map.of("x", Tensor.of(ScalarType.FLOAT32, new long[] {1, 16, 64}, input));
         ModelArtifact artifact = ModelArtifact.inspect(fixture.resolve("tiny-mlp.aimodel"));
 
         long t0 = System.nanoTime();                       // monotonic clock; never wall time
@@ -79,5 +80,34 @@ public final class Performance {
             System.err.println("FAIL: a timed call returned different winners");
             System.exit(1);
         }
+    }
+
+    /** Reads a fixture file that must hold exactly {@code count} values of {@code width} bytes: no more, no fewer, no partial value. */
+    static byte[] read(Path fixture, String name, int count, int width) throws IOException {
+        Path file = fixture.resolve(name);
+        if (!Files.isRegularFile(file)) reject(name + " is missing");
+        byte[] raw = Files.readAllBytes(file);
+        if (raw.length != count * width) reject(name + " holds " + raw.length + " bytes, not " + count * width + " (" + count + " values)");
+        return raw;
+    }
+
+    static float[] finiteFloats(byte[] raw, String name) {
+        float[] out = new float[raw.length / Float.BYTES];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(out);
+        for (int i = 0; i < out.length; i++) if (!Float.isFinite(out[i])) reject(name + " value " + i + " is " + out[i]);
+        return out;
+    }
+
+    /** Reference winners: one score index, 0 to 31, per row. */
+    static int[] winners(byte[] raw, String name) {
+        int[] out = new int[raw.length / Integer.BYTES];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(out);
+        for (int i = 0; i < out.length; i++) if (out[i] < 0 || out[i] >= 32) reject(name + " row " + i + " names score " + out[i]);
+        return out;
+    }
+
+    static void reject(String why) {
+        System.err.println("Fixture rejected: " + why + " (see \"Get the test model\" in docs/Getting-Started.md)");
+        System.exit(2);
     }
 }

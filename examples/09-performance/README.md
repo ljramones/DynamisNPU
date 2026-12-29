@@ -2,7 +2,7 @@
 
 **Objective.** Measure prediction latency carefully: separate setup and the first call from steady calls, warm up, bound the repetitions, consume every result and report median and tail.
 
-**Prerequisites.** Steps 1–4 of Getting Started.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Get the test model”.
 
 **Working directory:** `npu-work`.
 

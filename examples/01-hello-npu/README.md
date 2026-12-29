@@ -2,7 +2,7 @@
 
 **Objective.** Check that the bundled native bridge loads, verifies and negotiates on this Mac, and print what Core AI reports. No model is needed.
 
-**Prerequisites.** Steps 1 and 2 of Getting Started (the JAR). The fixture is not used.
+**Prerequisites.** [Getting Started](../../docs/Getting-Started.md) through “Download and verify the release” (the JAR). The fixture is not used.
 
 **Working directory:** `npu-work`.
 
