@@ -11,7 +11,7 @@
 | Examples | Lessons 01–10 are on `main`, outside the release artifacts, and run against the released JAR. Lesson 10 computes MiniLM sentence embeddings correctly under both CPU-only and the Neural Engine preference. Where it ran is unknown |
 | Independence | The runtime depends on none of ExpressoInference, DynamisGPU, DynamisMLKernels, NNJava or BurrToken |
 | Direct route | Private Neural Engine interfaces were researched (ND0–ND1). The prototype is deferred, and private interfaces are never distributed |
-| Next | Measurement comes first (N4b / NCM-3). See [roadmap revision 0.2](docs/roadmap/DynamisNPU-Roadmap.md), proposed for review. No further release is scheduled |
+| Next | Measurement comes first (N4b / NCM-3). Its planning may proceed; live runs wait for a separate operational gate. See [roadmap revision 0.2](docs/roadmap/DynamisNPU-Roadmap.md), proposed for review. No further release is scheduled |
 
 ## Release 0.1.0
 

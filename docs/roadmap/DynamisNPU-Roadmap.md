@@ -29,6 +29,10 @@ This roadmap authorizes nothing. It does not approve any implementation, booking
 - **Retained phases:** NCM-5, N7b, NCM-6, N5a, N5b, N6b, N7a and N7c, with their real dependencies.
 - **ND2**, the direct (private-interface) route, is recorded as deferred, with a reopening condition.
 - **Parallel development is explicit.** §8 sets out the ExpressoInference (EI) and DynamisNPU lanes, separates engineering dependencies from conflicts over the same Mac, and names the first cross-project gates.
+- **Review amendments.**
+  - The energy sampler is a prerequisite only for energy scoring. Latency-only work, NCM-3.1 included, does not need it.
+  - NCM-3.1 has eight cells: two policies for each of two providers, each called from Java and from native Swift.
+  - The scientific gate and the operational gate are stated separately, in prose, tables and the §8 diagram.
 
 ## 2. Current position, 29 December 2026
 
@@ -245,7 +249,7 @@ Track A measures what the public routes cost and deliver before anything is opti
 **Dependencies.**
 - *Engineering:*
   - a frozen measurement plan and analyzer;
-  - an energy sampler qualified under the identity that actually runs it;
+  - for energy scoring only, an energy sampler qualified under the identity that actually runs it. Qualify it attended first; any later unattended identity needs its own qualification. Latency-only work, NCM-3.1 included, has no sampler prerequisite;
   - admission tooling that holds exclusion for the whole timed interval;
   - a host run supervisor accepted for live use, including its cancellation and timeout handling and a finalization reserve shown to be sufficient;
   - display and idle controls.
@@ -255,10 +259,21 @@ Track A measures what the public routes cost and deliver before anything is opti
 **Before scoring.** The N4b preparation checklist is retained:
 - frozen metrics and estimators;
 - a rehearsed analyzer, including its failure cases;
-- the sampler verified under the unattended identity;
+- for energy scoring only, the sampler qualified under the identity that runs it (attended first; an unattended identity separately);
 - one readiness row per job.
 
 The 26 December gate failures show that the idle gate must pass in practice, not only on paper.
+
+**Gates for NCM-3.1.** The two gates are separate. Passing one says nothing about the other.
+
+| Gate | Holds today | Requires |
+|---|---|---|
+| Scientific | Yes, for planning only | NCM-2R2's ADVANCE to planning on the anchor (O-5, 340 of 344 calls associated per provider), the frozen fixture and tolerance, and a reviewed plan frozen before any scoring |
+| Operational | No | A reviewed plan; a run supervisor qualified for live use and authorized; a validated cleanup budget; continuous exclusion for the whole timed interval; idle and display controls that pass in practice; fresh admission; and Larry's separate authorization of each live run |
+
+Planning may proceed today. Live scoring waits for both gates.
+- Stand-in qualification of the run supervisor does not qualify it for live use.
+- Periodic admission checks detect interference, but they cannot by themselves establish continuous mutual exclusion.
 
 **Advance, defer, stop.**
 - **Advance to N4c, N4d and NCM-4 planning** when the anchor's latency is scored on complete paired blocks under the frozen precision rule, with correctness passing in every arm.
@@ -272,11 +287,18 @@ The 26 December gate failures show that the idle gate must pass in practice, not
 - Whether the Core ML comparator warrants further work, which feeds NCM-6.
 
 **Minimal first experiment (NCM-3.1).**
-- Latency only, on the anchor only.
-- Arms: Core AI CPU-only, Core AI preference and Core ML `cpuAndNeuralEngine`, each in Java and native.
-- Measurements: the warmed steady state, plus reactivation at a small predeclared set of idle gaps.
-- Design: complete paired blocks under the frozen four-block precision rule.
-- No energy.
+- Latency only, on the anchor only. There is no energy measurement, so there is no sampler prerequisite.
+- **Eight cells.** Core AI `CPU_ONLY` and `PREFER_NEURAL_ENGINE`, and Core ML `cpuOnly` and `cpuAndNeuralEngine`. Each is called from Java and from a native Swift caller.
+- **Contrasts.**
+  - Primary: each provider's preferred policy against its own CPU-only control. The control uses the same provider, artifact and caller.
+  - Secondary: bridge cost and comparisons between providers.
+- **Java comparator bridge.** The Java cells for Core ML need a research-only bridge: Java calling a small native shim that calls Core ML.
+  - It does not exist yet.
+  - It is not a DynamisNPU provider and implies no shipped Core ML support.
+  - If it proves infeasible, those two cells are reported as not run.
+- **Placement.** A CPU-permitted preference (`PREFER_NEURAL_ENGINE`, `cpuAndNeuralEngine`) is never read as guaranteed Neural Engine execution. Placement evidence stays separate from timing.
+- **Measurements.** The warmed steady state, plus reactivation at a small predeclared set of idle gaps.
+- **Design.** Complete paired blocks under the frozen four-block precision rule.
 
 **Separately scoped extensions.**
 1. MiniLM: a placement check, then latency.
@@ -426,7 +448,15 @@ Correctness evidence and placement evidence stay separate.
 - at least 80% of isolated auxiliary throughput;
 - no attributable growth in swap.
 
-**Correctness.** EI's results must be exact under EI's own contract, and the auxiliary model must stay within its qualified tolerance. Before execution, define matched denominators, the treatment of uncertainty, and the rule for an inconclusive result.
+**Correctness.** EI's results must be exact under EI's own contract, and the auxiliary model must stay within its qualified tolerance.
+
+Before execution, define:
+- matched denominators;
+- the EI-approved frozen baselines at both depths;
+- the treatment of uncertainty;
+- the rule for an inconclusive result.
+
+As of 29 December, EI reports that no frozen decode-throughput baseline has been adopted: its frozen 4K and 32K evidence consists of exactness references (logits captures), not throughput baselines. Baseline ownership and the provisional targets are still to be agreed with EI's owners.
 
 **Dependencies.**
 - *Engineering:*
@@ -524,10 +554,10 @@ Explicit copies remain the correctness baseline in every Track C phase. Claim ze
 - Draft logits may differ.
 - Target verification must preserve EI's exactness contract: full logits, emitted tokens, committed KV and the sampled stream.
 - Stop an exact-mode arm on reproducible divergence.
-- EI's A5 downside gate and A6 amendment rules, as recorded in EI's roadmap (merged in ExpressoInference PR #36), are preserved unchanged.
+- EI's A5 downside gate and A6 amendment rule, as recorded in EI's roadmap (merged in ExpressoInference PR #36), are preserved unchanged. They are separate from the exactness contract.
 
 **Dependencies.**
-- EI-IRX-3 (owned by EI).
+- A successful EI-IRX-3 (owned by EI), with A5 and A6 as EI's roadmap records them.
 - NCM-4.
 - A draft model whose tokenizer is compatible with the target.
 
@@ -597,7 +627,10 @@ flowchart LR
     BASE[Frozen decode baseline at 4K and 32K]
   end
   subgraph NPU["DynamisNPU lane"]
-    CLOSE[NCM-2R2 closeout] --> NCM3[NCM-3.1 anchor latency]
+    CLOSE[NCM-2R2 closeout] --> SCI{{Scientific gate: planning}}
+    SCI --> PLAN[NCM-3.1 plan freeze]
+    PLAN --> OPS{{Operational gate: live-qualified supervisor, budget, exclusion, idle controls, authorization}}
+    OPS --> NCM3[NCM-3.1 anchor latency]
     NCM3 --> MINI[MiniLM placement check]
     NCM3 --> N4C[N4c initial sweep]
     N4C --> N4D[N4d one transformation]
@@ -623,7 +656,8 @@ flowchart LR
 2. **N7d** needs:
    - successful EI-IRX-3 evidence (EI-owned);
    - NCM-4 results;
-   - EI's exactness contract, with A5 and A6 preserved.
+   - EI's exactness contract;
+   - EI's A5 and A6 rules, preserved unchanged. They are not part of the exactness contract.
 
 **Engineering dependencies against Mac conflicts.** The arrows above are engineering dependencies. The two lanes also compete for one M4 Max:
 - for timed or exclusive work;
@@ -637,9 +671,9 @@ Those are temporary scheduling conflicts, settled by host admission and bookings
 | Lane | Work | Kind | Depends on | Decision |
 |---|---|---|---|---|
 | NPU | NCM-2R2 closeout | Evidence housekeeping, delivered for review | — | Astra and Larry accept |
-| NPU | NCM-3 plan freeze | Engineering, no host time | Acceptance of NCM-2R2's ADVANCE | Larry commissions |
-| NPU | Energy sampler qualification | Engineering, short attended host check | — | Larry commissions |
-| NPU | NCM-3.1 anchor latency | Exclusive host time | Plan freeze; admission; accepted run supervisor; idle controls | After plan review |
+| NPU | NCM-3 plan freeze | Engineering, no host time | Scientific gate: acceptance of NCM-2R2's ADVANCE to planning | Larry commissions |
+| NPU | Energy sampler qualification | Engineering, short attended host check | Needed only for energy scoring. Attended first; an unattended identity separately | Larry commissions |
+| NPU | NCM-3.1 anchor latency | Exclusive host time | Scientific: a reviewed, frozen plan. Operational: a live-qualified, authorized supervisor; a validated budget; continuous exclusion; idle and display controls; fresh admission. No sampler (latency only) | Larry, for each live run |
 | NPU | MiniLM placement check | Exclusive host time | NCM-3 harness | After NCM-3.1 |
 | NPU | N4c initial sweep | Engineering, then host time | NCM-3 harness | After NCM-3.1 |
 | EI | EI-R0/R1, further correctness work, Phase 4 planning | EI engineering | EI's own gates | EI owners |
@@ -673,6 +707,6 @@ Release approval, versioning, public distribution and downstream adoption remain
 
 1. Accept or amend this revision. It replaces revision 0.1 as the single roadmap.
 2. Whether to act on NCM-2R2's ADVANCE by commissioning the NCM-3 plan freeze, and whether Core ML stays in NCM-3 as a comparator arm.
-3. Which energy-sampler route to qualify: attended, or unattended under a dedicated identity.
+3. Whether to qualify the energy sampler now, and by which route. It is needed only for energy scoring. Recommended: attended qualification first; any later unattended identity qualified separately.
 4. Whether to adopt the provisional NCM-4 targets, amended or unchanged, before any NCM-4 measurement. This is to be agreed with EI's owners.
 5. Whether ND2 stays deferred under the stated reopening condition.
