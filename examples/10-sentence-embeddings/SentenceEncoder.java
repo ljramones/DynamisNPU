@@ -38,10 +38,11 @@ import org.dynamisengine.npu.TensorSpec;
  * MiniLM encoder through DynamisNPU, then mean pooling over real tokens and L2 normalization, each applied once, here in
  * Java.
  *
- * <p>Before anything is loaded, {@link #verify} checks the assets: the publisher's tokenizer.json against the SHA-256
- * pinned below, and the converted package against the manifest that author.py wrote when it made the package. BurrToken
- * then loads tokenizer.json only if it has the trusted definition identity pinned below, and confirms it read the pinned
- * bytes. The model is then prepared and its session opened once; every {@link #embed} call reuses them.
+ * <p>Before any native code or the model is loaded, {@link #verify} checks the assets: the publisher's tokenizer.json
+ * against the SHA-256 pinned below, and the converted package against the manifest that author.py wrote when it made the
+ * package. BurrToken then loads tokenizer.json only if it has the trusted definition identity pinned below, and confirms
+ * it read the pinned bytes. The model is then prepared and its session opened once; every {@link #embed} call reuses
+ * them.
  */
 final class SentenceEncoder implements AutoCloseable {
     static final String NAME = "minilm-l6-seq128";
@@ -77,8 +78,8 @@ final class SentenceEncoder implements AutoCloseable {
     /** The model's two input tensors for one text, exactly as {@link #embed} passes them to Tensor.ofInt32. */
     record Inputs(int[] ids, int[] mask, int tokens, boolean truncated) {}
 
-    /** Assets that passed {@link #verify}: the checked tokenizer.json and package. */
-    record Assets(Path tokenizer, Path modelPackage) {}
+    /** Assets that passed {@link #verify}: the tokenizer loaded from the checked tokenizer.json, and the checked package. */
+    record Assets(Tokenizer tokenizer, Path modelPackage) {}
 
     /** The assets are present but fail an integrity check. Nothing has been loaded. */
     static final class Refused extends IOException {
@@ -94,7 +95,7 @@ final class SentenceEncoder implements AutoCloseable {
     }
 
     SentenceEncoder(Assets assets, ComputePolicy policy, boolean truncate) throws IOException {
-        this.inputs = loadTokenizer(assets).modelInputs();
+        this.inputs = assets.tokenizer().modelInputs();
         this.truncate = truncate;
         this.artifact = ModelArtifact.inspect(assets.modelPackage());
         NpuModel prepared = artifact.prepare(policy);
@@ -109,10 +110,10 @@ final class SentenceEncoder implements AutoCloseable {
     }
 
     /**
-     * Checks the assets folder without loading native code, the tokenizer or the model. tokenizer.json must have the
-     * pinned SHA-256. The manifest must name this model, revision, contract and vocabulary, and list every file of the
-     * package with its size and SHA-256: the package must contain exactly those regular files, unchanged, and nothing else
-     * (no symbolic links).
+     * Checks the assets folder and loads the tokenizer, without loading native code or the model. tokenizer.json must
+     * have the pinned SHA-256, and BurrToken must accept it as the pinned definition ({@link #loadTokenizer}). The
+     * manifest must name this model, revision, contract and vocabulary, and list every file of the package with its size
+     * and SHA-256: the package must contain exactly those regular files, unchanged, and nothing else (no symbolic links).
      *
      * <p>The manifest is generated on your machine, so it detects a damaged, incomplete, stale or mixed-up package. It
      * cannot prove authenticity: someone who replaces both the package and its manifest is not detected here (the
@@ -137,21 +138,21 @@ final class SentenceEncoder implements AutoCloseable {
             throw new Refused("tokenizer.json has SHA-256 " + tokenizerSha + ", not the publisher's " + TOKENIZER_SHA256 + " (revision " + REVISION + ")");
         }
         verifyPackage(manifest, modelPackage);
-        return new Assets(tokenizer, modelPackage);
+        return new Assets(loadTokenizer(tokenizer), modelPackage);
     }
 
     /**
-     * Loads the checked tokenizer.json with BurrToken's experimental Hugging Face WordPiece support. BurrToken refuses the
+     * Loads a checked tokenizer.json with BurrToken's experimental Hugging Face WordPiece support. BurrToken refuses the
      * file unless its definition has the identity pinned in {@link #DEFINITION}; the bytes it actually read must also have
      * the pinned SHA-256 (the file cannot have changed since {@link #verify}). Declared truncation and padding in the file
      * are recorded by BurrToken but never applied: this class chooses the frame.
      *
      * @throws Refused if BurrToken refuses the definition or read other bytes
      */
-    static Tokenizer loadTokenizer(Assets assets) throws IOException {
+    private static Tokenizer loadTokenizer(Path file) throws IOException {
         Tokenizer tokenizer;
         try {
-            tokenizer = Tokenizer.loadExperimental(assets.tokenizer(), DEFINITION);
+            tokenizer = Tokenizer.loadExperimental(file, DEFINITION);
         } catch (IllegalArgumentException e) {
             String code = e instanceof TokenizerFailure f ? f.code() + ": " : "";
             throw new Refused("tokenizer.json is not the pinned tokenizer definition (" + code + e.getMessage() + ")");
