@@ -1,7 +1,7 @@
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,8 +20,10 @@ import java.util.regex.Pattern;
  * is applied by {@link #encode}. IDs come from the publisher's vocab.txt: line n is token n.
  *
  * <p>Character classes come from Java's Unicode tables. The publisher's tokenizer uses older ones, so a character
- * assigned or reclassified in recent Unicode versions can split differently (for example U+2E52, punctuation since
- * Unicode 13, is part of a word for the publisher and a separate piece here). Both give [UNK] for such characters.
+ * assigned or reclassified in recent Unicode versions can split differently. Example: U+2E52 has been punctuation since
+ * Unicode 13. In "ab\u2E52cd" the publisher sees one word it cannot match and gives the single token [UNK] (100); this
+ * tokenizer splits at the punctuation and gives "ab", [UNK], "cd" (11113, 100, 3729). This was the only difference
+ * from the publisher's tokenizer in the 3,209 inputs tested.
  */
 final class WordPieceTokenizer {
     static final int PAD = 0, UNK = 100, CLS = 101, SEP = 102;
@@ -34,15 +36,26 @@ final class WordPieceTokenizer {
         this.vocab = vocab;
     }
 
-    static WordPieceTokenizer load(Path vocabTxt) throws IOException {
-        List<String> lines = Files.readAllLines(vocabTxt, StandardCharsets.UTF_8);
+    /**
+     * Builds the tokenizer from the bytes of vocab.txt. The caller passes the same bytes whose SHA-256 it has already
+     * checked (see {@link SentenceEncoder#verify}), so what is parsed is exactly what was verified. The structural checks
+     * below remain as a second line of defence.
+     */
+    static WordPieceTokenizer load(byte[] vocabTxt) throws IOException {
+        String text;
+        try {
+            text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(vocabTxt)).toString();
+        } catch (CharacterCodingException e) {
+            throw new IOException("vocab.txt is not valid UTF-8");
+        }
+        List<String> lines = text.lines().toList();
         var vocab = new HashMap<String, Integer>(lines.size() * 2);
         for (int id = 0; id < lines.size(); id++) {
             if (vocab.putIfAbsent(lines.get(id), id) != null) throw new IOException("duplicate vocabulary entry at line " + (id + 1));
         }
         if (vocab.size() != 30522 || !Integer.valueOf(UNK).equals(vocab.get("[UNK]")) || !Integer.valueOf(CLS).equals(vocab.get("[CLS]"))
                 || !Integer.valueOf(SEP).equals(vocab.get("[SEP]")) || !Integer.valueOf(PAD).equals(vocab.get("[PAD]"))) {
-            throw new IOException(vocabTxt.getFileName() + " is not the all-MiniLM-L6-v2 vocabulary");
+            throw new IOException("vocab.txt is not the all-MiniLM-L6-v2 vocabulary");
         }
         return new WordPieceTokenizer(vocab);
     }

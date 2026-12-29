@@ -39,7 +39,7 @@ python3.11 -m venv .venv-authoring
 
 - `fetch-model.sh` downloads five files of the model at a pinned revision (about 92 MB) and checks each SHA-256.
 - `author.py` checks `config.json`, reads the weights with NumPy and writes the Core AI package. It never runs the model.
-- The result is the folder `minilm`: `minilm-l6-seq128.aimodel` (a directory, about 86 MB), `minilm-l6-seq128.json` (provenance), `vocab.txt` and `NOTICE.txt`.
+- The result is the folder `minilm`: `minilm-l6-seq128.aimodel` (a directory, about 86 MB), `minilm-l6-seq128.manifest` (every package file with its size and SHA-256), `minilm-l6-seq128.json` (the same provenance for people), `vocab.txt` and `NOTICE.txt`. Keep them together and unchanged.
 
 After this step you may delete `minilm-source`, `.venv-authoring` and `dynamis-npu-main.tar.gz`. Everything below works offline.
 
@@ -62,6 +62,7 @@ Expected output (from a recorded run; your package digest differs, because each 
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -95,6 +96,7 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -119,6 +121,7 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -146,6 +149,7 @@ java --module-path dynamis-npu-0.1.0.jar --add-modules org.dynamisengine.npu \
 
 ```text
 Model        sentence-transformers/all-MiniLM-L6-v2, revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+Checked      vocab.txt (pinned SHA-256) and every package file against minilm-l6-seq128.manifest
 Package      minilm-l6-seq128.aimodel, content SHA-256 7cbdd60c74805f52502f92a6363bc6dd7ea92f313e56b286f5a3daa60f7f3159
 Embedding    384 dimensions; mean pooling and L2 normalization in Java
 Limit        128 tokens per text, including [CLS] and [SEP] (longer text is refused; add --truncate to cut it)
@@ -177,6 +181,7 @@ text ──WordPieceTokenizer──▶ input_ids, attention_mask (int32 [1,128])
 ```
 
 - **Tokenizer** (`WordPieceTokenizer.java`). Reproduces the publisher's uncased BERT tokenizer: control characters are removed, accents stripped, text lowercased, Chinese ideographs separated, words split at whitespace and punctuation, then matched greedily against `vocab.txt` with `##` continuations. The literal spellings `[CLS]`, `[SEP]`, `[PAD]`, `[MASK]` and `[UNK]` in your text are read as those special tokens, as the publisher's tokenizer does.
+- **Checks before loading** (`SentenceEncoder.verify`). Before any native code or model is loaded, `vocab.txt` must have the publisher's SHA-256, which is pinned in the Java source, and the tokenizer parses exactly the bytes that were hashed. `minilm-l6-seq128.manifest` must name this model, revision, input/output contract and vocabulary, and list every file of the package: the package must contain exactly those regular files with those sizes and SHA-256 digests, and nothing else, with no symbolic links. Anything else is refused with `Assets refused:` and exit status 5.
 - **Encoder** (`SentenceEncoder.java`). Inspects the package, refuses one that does not declare the expected inputs and output, prepares it once and reuses one session for every text. Each call copies the IDs and mask in and an owned copy of the output back.
 - **Pooling and normalization** happen once, in Java. Padding positions are excluded by the mask. A non-finite value or a zero-length vector is refused rather than compared.
 - **Search** (`SemanticSearch.java`). Embeds each passage once per run, then the query. The "Shared words" column and the word-overlap ranking are a deliberately simple lexical comparison, to show what embeddings add.
@@ -187,7 +192,8 @@ text ──WordPieceTokenizer──▶ input_ids, attention_mask (int32 [1,128])
 - **Language.** The model was trained on English. Other languages, code and heavy jargon give much weaker results. Accents are removed, so *résumé* and *resume* are the same word.
 - **Scores.** Similarities are cosines from −1 to 1. They are useful for ranking within one corpus, not as probabilities or as a fixed relevance threshold.
 - **Meaning.** Embeddings mix topic and phrasing. Negation, numbers and exact facts are often lost.
-- **Characters added to Unicode recently.** Java's character tables are newer than the publisher's. A character assigned in recent Unicode versions (for example U+2E52) can split differently; both versions map it to `[UNK]`.
+- **Characters added to Unicode recently.** Java's character tables are newer than the publisher's, so such a character can split differently. For `ab⹒cd` (U+2E52, punctuation since Unicode 13) the publisher's tokenizer gives one `[UNK]` for the whole word; this one gives `ab`, `[UNK]`, `cd`. That was the only difference in 3,209 tested inputs.
+- **What the checks prove.** The model name, revision, vocabulary SHA-256 and input/output contract are fixed in the Java source, independently of your machine. The manifest is written on your machine by `author.py`, because each conversion names Core AI's internal files differently. It detects a damaged, incomplete, stale or mixed-up package, but not a deliberate replacement of both the package and its manifest; the contract check after loading still refuses a package with the wrong inputs or outputs. Nothing here proves where the model ran.
 - **Batch and speed.** One text per call, batch size 1. This example makes no speed or energy claims.
 
 ## If something goes wrong
@@ -195,6 +201,9 @@ text ──WordPieceTokenizer──▶ input_ids, attention_mask (int32 [1,128])
 | Message | Cause and fix |
 |---|---|
 | `expected vocab.txt and minilm-l6-seq128.aimodel in minilm` | Step 2 did not finish, or you ran from another folder. Run from `npu-work`. |
+| `Assets refused: minilm-l6-seq128.manifest is missing` | The package was made by an older `author.py`, or the manifest was not copied with it. Re-run step 2 into a new folder. |
+| `Assets refused: vocab.txt has SHA-256 ...` | `vocab.txt` is not the publisher's file at the pinned revision. Re-run step 2; do not edit the vocabulary. |
+| `Assets refused: ... differs from its manifest SHA-256`, `... is missing`, `... is not in the manifest` | The package was changed, damaged or mixed with files from another conversion. Re-run step 2 into a new folder. |
 | `package does not declare the MiniLM encoder contract` | The folder holds a different Core AI package. Re-run `author.py`. |
 | `Input refused: 140 tokens, more than the example limit of 128` | Shorten the text, or add `--truncate`. |
 | `Input refused: text has no tokens` | The text is empty or contains only spaces and control characters. |

@@ -25,7 +25,8 @@ import org.dynamisengine.npu.Prediction;
  * SemanticSearch &lt;assets-dir&gt; pair "&lt;text&gt;" "&lt;text&gt;" [--policy ...] [--truncate]
  * </pre>
  *
- * Exit status: 0 done, 1 failure, 2 usage or missing files, 3 runtime unavailable, 4 input refused.
+ * Exit status: 0 done, 1 failure, 2 usage or missing files, 3 runtime unavailable, 4 input refused,
+ * 5 assets refused by an integrity check (nothing was loaded).
  */
 public final class SemanticSearch {
     private static final Set<String> STOP = Set.of("a", "an", "the", "of", "to", "in", "on", "at", "by", "for", "and", "or", "is", "are",
@@ -38,6 +39,9 @@ public final class SemanticSearch {
         int status;
         try {
             status = run(args);
+        } catch (SentenceEncoder.Refused e) {
+            System.err.println("Assets refused: " + e.getMessage());
+            status = 5;
         } catch (IOException | IllegalArgumentException e) {
             System.err.println("Error: " + e.getMessage());
             status = 2;
@@ -67,16 +71,17 @@ public final class SemanticSearch {
             System.err.println("       SemanticSearch <assets-dir> pair \"<text>\" \"<text>\" [--policy cpu-only|prefer-neural-engine] [--truncate]");
             return 2;
         }
+        // Integrity checks first: no native code or model is loaded until the assets pass.
+        SentenceEncoder.Assets assets = SentenceEncoder.verify(Path.of(positional.get(0)));
+        List<Passage> corpus = search ? (corpusFile == null ? readCorpus(bundledCorpus()) : readCorpus(corpusFile)) : List.of();
         if (!NpuRuntime.isAvailable()) {
             var reason = NpuRuntime.unavailableReason().orElseThrow();
             System.err.println("DynamisNPU runtime unavailable: " + reason.code() + " (" + reason.detail() + ")");
             return 3;
         }
-        Path assets = Path.of(positional.get(0));
-        List<Passage> corpus = search ? (corpusFile == null ? readCorpus(bundledCorpus()) : readCorpus(corpusFile)) : List.of();
         ComputePolicy policy = ComputePolicy.fromId(policyId);
         try (var encoder = new SentenceEncoder(assets, policy, truncate)) {
-            header(encoder, assets, policy, truncate);
+            header(encoder, policy, truncate);
             if (pair) {
                 var a = encoder.embed(positional.get(2));
                 var b = encoder.embed(positional.get(3));
@@ -124,10 +129,9 @@ public final class SemanticSearch {
         }
     }
 
-    private static void header(SentenceEncoder encoder, Path assets, ComputePolicy policy, boolean truncate) throws IOException {
-        Path manifest = assets.resolve("minilm-l6-seq128.json");
-        String revision = Files.isRegularFile(manifest) ? find(Files.readString(manifest), "\"revision\"\\s*:\\s*\"([0-9a-f]{40})\"") : "unknown";
-        System.out.println("Model        sentence-transformers/all-MiniLM-L6-v2, revision " + revision);
+    private static void header(SentenceEncoder encoder, ComputePolicy policy, boolean truncate) {
+        System.out.println("Model        " + SentenceEncoder.MODEL + ", revision " + SentenceEncoder.REVISION);
+        System.out.println("Checked      vocab.txt (pinned SHA-256) and every package file against " + SentenceEncoder.MANIFEST);
         System.out.println("Package      " + SentenceEncoder.PACKAGE + ", content SHA-256 " + encoder.artifact().sha256());
         System.out.println("Embedding    " + SentenceEncoder.DIMENSION + " dimensions; mean pooling and L2 normalization in Java");
         System.out.println("Limit        " + SentenceEncoder.LENGTH + " tokens per text, including [CLS] and [SEP] (longer text is "
