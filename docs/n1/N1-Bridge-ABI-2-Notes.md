@@ -1,6 +1,6 @@
 # N1 bridge: ABI 2 notes
 
-Status: N1 candidate, revision 0.1. Applies to `native/include/dynamis_npu.h` ABI 2 and the Java runtime in `org.dynamisengine.npu`.
+Status: accepted at N1 (independent PASS, 25 December 2026). These notes are revision 0.1 and are unchanged since the accepted candidate. ABI 2 is the ABI shipped in 0.1.0. N2 later extended the header for tensor transport without changing the ABI version, so the header at tag `v0.1.0` is authoritative. Applies to `native/include/dynamis_npu.h` ABI 2 and the Java runtime in `org.dynamisengine.npu`.
 This note records the contracts N1 adds. It does not claim hardware acceleration or Neural Engine placement.
 
 ## 1. What changed from ABI 1

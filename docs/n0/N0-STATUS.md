@@ -1,5 +1,7 @@
 # N0 feasibility: status, 24 December 2026
 
+> **Historical record.** This page is kept as written at N0. Later work superseded its open items. N0.4 ran the Neural Engine arm natively: numerics passed, and placement reached O-5, which is temporal association only. N1 to N3, N4a and N8 then led to the 0.1.0 release. For the current status, see the [README](../../README.md) and §2 of [roadmap revision 0.2](../roadmap/DynamisNPU-Roadmap.md).
+
 **The Java route to Apple Core AI works on the CPU control arm.** The Java runtime loads a Core AI model, specializes it CPU-only, inspects its typed inputs and outputs, submits a run, waits, reads the results and closes. The run goes over JDK 25 FFM, a versioned C ABI and a Swift bridge. Its outputs are bitwise identical to an independent native Swift caller running in its own process. **The Neural Engine arm has not run.** It needs the host's shared accelerator lock and benchmark procedure. Even when it runs, it can establish bridge agreement only: the public Core AI API cannot report placement.
 
 Host: Mac16,5, Apple M4 Max, 128 GB, macOS 27.0.1 (26A434), Xcode SDK 27.2 (26B118), Swift 6.4.2, Temurin JDK 25.0.4. Core AI reports device architecture `h16c`.
