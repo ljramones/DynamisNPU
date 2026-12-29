@@ -49,7 +49,7 @@ tar -xzf dynamis-npu-main.tar.gz --strip-components=1 DynamisNPU-main/examples
 `main` can change after this guide was written. To get exactly the example sources that were qualified with it, use this commit instead of `main` (the library and test model stay pinned to `v0.1.0` either way):
 
 ```sh
-rev=9826d988f26cd2a4c832985846b8e2f0ddef9046
+rev=bea7cc59ff7fd4245ed8baa83f5c670d82b47cf4
 curl -fsSLo dynamis-npu-examples.tar.gz "https://github.com/ljramones/DynamisNPU/archive/$rev.tar.gz"
 tar -xzf dynamis-npu-examples.tar.gz --strip-components=1 "DynamisNPU-$rev/examples"
 ```
