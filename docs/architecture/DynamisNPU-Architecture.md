@@ -8,6 +8,14 @@
 | Initial platform | JDK 25 · Apple Silicon · macOS 27 or later · Apple Core AI |
 | First qualification machine | M4 Max · 128 GB unified memory |
 
+> **Status note, 29 December 2026.** The proposed design below is unchanged. Evidence gathered since revision 0.1 settles several §10 open decisions for 0.1.0:
+> - **Fixtures and platform.** `tiny-mlp-v1` ships with the source. Release qualification covered it and the FP16 SwiGLU fixture, on macOS 27 with the 27.2 SDK.
+> - **Bridge.** The bridge is a Swift library behind C ABI 2, embedded in the JAR. It is ad hoc signed, its loader checks its digest, and native access is scoped to the library's module.
+> - **Restrictions.** Core AI can enforce only CPU-only. Other restrictions are refused before loading.
+> - **Observation.** No public observation attributes an invocation to a device. The most it gives is O-5 temporal association.
+>
+> 0.1.0 implements a synchronous subset of §4 and §5. The [release notes](../release/0.1.0/RELEASE-NOTES.md) describe the shipped surface. For current status and open phases, see [roadmap revision 0.2](../roadmap/DynamisNPU-Roadmap.md).
+
 ## 1. Architecture decision
 
 DynamisNPU executes **one named function of a prepared model**. A caller chooses an artifact, a function, input tensors and an execution policy. The runtime validates the request, invokes the platform and returns the outputs with a receipt. The caller decides whether the result is acceptable for its application.

@@ -1,5 +1,18 @@
 # DynamisNPU
 
+## Current status, 29 December 2026
+
+| | |
+|---|---|
+| Released | [0.1.0](#release-010): a stateless JDK 25 bridge to Apple Core AI. Java 25 FFM calls a Swift bridge through C ABI 2. Apple silicon and macOS 27; tested on one M4 Max. Distributed through GitHub Releases only |
+| Provider | Core AI is the only production provider. Core ML appears only in research, as a comparator; it is not part of the library. Its `cpuAndNeuralEngine` setting excludes the GPU but still permits the CPU |
+| Policies | `CPU_ONLY` is enforced. `DEFAULT`, `PREFER_CPU`, `PREFER_GPU` and `PREFER_NEURAL_ENGINE` are preferences: Core AI may run any operation on any available unit, including the GPU. `EXCLUDE_GPU` and `REQUIRE_NEURAL_ENGINE` are refused with `POLICY_REFUSED` before the model loads |
+| Evidence | Four levels stay separate: <br>• the *request*, which is your policy; <br>• the *framework plan*, which Core AI does not expose; <br>• the *receipt*, the library's record of one prediction, with placement `unknown`; <br>• an *independent observation*, from an external trace, used only in research. <br>On one FP16 fixture, research found Neural Engine activity overlapping preferred calls in time (O-5), without attributing any call. No placement, performance or energy claim is made |
+| Examples | Lessons 01–10 are on `main`, outside the release artifacts, and run against the released JAR. Lesson 10 computes MiniLM sentence embeddings correctly under both CPU-only and the Neural Engine preference. Where it ran is unknown |
+| Independence | The runtime depends on none of ExpressoInference, DynamisGPU, DynamisMLKernels, NNJava or BurrToken |
+| Direct route | Private Neural Engine interfaces were researched (ND0–ND1). The prototype is deferred, and private interfaces are never distributed |
+| Next | Measurement comes first (N4b / NCM-3). See [roadmap revision 0.2](docs/roadmap/DynamisNPU-Roadmap.md), proposed for review. No further release is scheduled |
+
 ## Release 0.1.0
 
 DynamisNPU 0.1.0 is a stateless JDK 25 Java bridge to Apple Core AI. It is distributed through [GitHub Releases](https://github.com/ljramones/DynamisNPU/releases/tag/v0.1.0) with SHA-256 checksums. There are no detached release signatures, and it is not published to Maven Central.
@@ -58,9 +71,12 @@ The example prints `ABI 2 resource b08cb133c1044ab2f534a68e5095e77ca6171a206d28a
 |---|---|---|
 | [Concept](docs/concept/DynamisNPU-Concept.md) | 0.1 | Purpose, scope, ownership boundaries and execution evidence. The architecture and roadmap cite it as their approved baseline. |
 | [Architecture](docs/architecture/DynamisNPU-Architecture.md) | 0.1, proposed for review | Components, lifecycle, ABI and error contract, tensor and memory rules, execution policy, receipt schema and consumer integration |
-| [Roadmap](docs/roadmap/DynamisNPU-Roadmap.md) | 0.1, proposed for review | Phases N0 to N8, their prerequisites, exit gates and release outcomes |
+| [Roadmap](docs/roadmap/DynamisNPU-Roadmap.md) | 0.2, proposed for review | The status of every investigation, the research sequence (measurement first), parallel ExpressoInference and DynamisNPU development, and the N8 release gate |
+| [Getting Started](docs/Getting-Started.md) · [Developer Guide](docs/Developer-Guide.md) | 0.1.0 | Using the released library: installation, lifecycle, policies, tensors, receipts and limits |
 
 ## Status at N0 (historical)
+
+> Later work superseded the open items below. N0.4 ran the Neural Engine arm natively: numerics passed, and placement reached O-5, which is temporal association only. N1 to N3, N4a and N8 then led to 0.1.0. See [Current status](#current-status-29-december-2026) and §2 of the [roadmap](docs/roadmap/DynamisNPU-Roadmap.md).
 
 This section describes the project at N0, before the 0.1.0 release above. The code on `main` was built under an earlier N0 feasibility brief, which asked for one Java call as well as the native route. In the roadmap's terms it covers N0's native reference plus an exploratory slice of N1 to N3. It does not count as passing any of N1 to N3.
 
@@ -74,25 +90,17 @@ Details: [docs/n0/N0-STATUS.md](docs/n0/N0-STATUS.md).
 
 ## Roadmap
 
-The core path builds and qualifies one stateless function call end to end:
+[Revision 0.2](docs/roadmap/DynamisNPU-Roadmap.md), of 29 December 2026 and proposed for review, replaces revision 0.1. It authorizes no work and sets no release date.
 
-| Phase | Deliverable |
-|---|---|
-| N0 | Feasibility, prior art, native fixture and qualification plan |
-| N1 | JDK 25 bridge, discovery and ABI lifecycle |
-| N2 | Tensor contract and explicit-copy reference |
-| N3 | End-to-end stateless Java inference: a bridge preview |
-| N4a | Placement evidence, fallback and receipts: required before any Neural Engine claim |
-| N8 | Packaging, independent verification and release, repeated for each distribution |
+| Track | Phases | Status |
+|---|---|---|
+| Delivered | N0–N3, the N4a evidence contract, N8 for 0.1.0 | Shipped. The Neural Engine placement claim is withheld |
+| A. Measure the public routes | N4b / NCM-3 (first priority), N4c M4 Max characterization, N4d graph optimization | N4b incomplete; the others proposed |
+| B. Useful concurrency | N6a / NCM-4 with EI decode at 4K and 32K, NCM-5, N7b, NCM-6 | Proposed; NCM-6 deferred |
+| C. Expand only where justified | N5a, N5b, N6b, N7a, N7d (Neural Engine speculative drafting), N7c | Proposed; N7d gated on EI evidence; N7c deferred |
+| Direct route | ND0–ND1 research, ND2 prototype | ND2 deferred |
 
-These extensions are optional and gated separately:
-
-- **N4b:** performance and energy measurement. Required for any efficiency claim.
-- **N5a and N5b:** stateful sessions and asynchronous completion.
-- **N6a and N6b:** concurrent GPU and NPU workloads, and GPU buffer interoperability.
-- **N7a to N7c:** NNJava export fidelity, EI auxiliary inference, and hybrid prefill and decode research.
-
-None of these phases becomes a prerequisite for EI or NNJava work. Each gate ends as Pass, Partial, Blocked or Stop.
+DynamisNPU and ExpressoInference develop in parallel. None of these phases is a prerequisite for EI or NNJava work; the two projects meet only at the NCM-4 and N7d gates. Each gate ends as Pass, Partial, Blocked or Stop.
 
 ## Why
 
@@ -151,7 +159,7 @@ flowchart TD
     Apple --> Devices[Framework-selected compute units]
 ```
 
-DynamisNPU builds and runs without the other four projects. Consumer-side adapters translate tensor descriptions at the boundary. A future GPU interoperability module may depend on both DynamisNPU and DynamisGPU, but it stays outside both cores.
+DynamisNPU builds and runs without the other four projects, and without BurrToken: tokenization is the consumer's job. Consumer-side adapters translate tensor descriptions at the boundary. A future GPU interoperability module may depend on both DynamisNPU and DynamisGPU, but it stays outside both cores.
 
 Some ownership questions are easy to get wrong:
 
@@ -174,10 +182,13 @@ A preferred Neural Engine can still let operations run elsewhere, so each claim 
 
 The design also requires fail-before-submit behaviour. If a caller forbids a compute unit and the backend cannot enforce that, the request must be rejected before submission. For example, a caller may forbid the GPU because EI is occupying it. A later diagnostic cannot undo interference with an existing workload.
 
-**Current implementation.**
+**Current implementation (0.1.0).**
+- The only restriction Core AI's public options can enforce is CPU-only.
+- `EXCLUDE_GPU` and `REQUIRE_NEURAL_ENGINE` are refused with `POLICY_REFUSED` before the model loads, and are never weakened to a preference.
+- `ModelArtifact.prepareCpuOnlyAlternative(ComputePolicy.EXCLUDE_GPU)` gives a CPU-only model, with the caller's explicit consent.
 - `PlacementRecord` reports availability, the requested policy and units, and whether the specialization came from Core AI's cache.
-- Planned placement is always `unknown`, and observed execution is always `not observed`, because public Core AI exposes neither.
-- The only restriction Core AI's public options can enforce is CPU-only. Rejecting other restrictions before submission is not implemented yet.
+- Planned and observed placement are both always `unknown`, because public Core AI exposes neither.
+- Each `Prediction` carries a receipt (`dynamisnpu.prediction/2`) that records the request and leaves placement unknown.
 
 ## Design principles
 
@@ -191,7 +202,9 @@ The design also requires fail-before-submit behaviour. If a caller forbids a com
 - **Energy efficiency is a first-class research objective.** It is reported separately from latency and answer quality, and published only under a prospectively frozen, rehearsed protocol.
 - **GPU/NPU interoperability goes through separately qualified integration mechanisms,** not through either runtime's core.
 
-## Requirements
+## Requirements for building from source
+
+Using the released JAR needs only an arm64 JDK 25 on macOS 27 on Apple silicon; see [Release 0.1.0](#release-010).
 
 - macOS 27 on Apple silicon, with Xcode and the macOS 27.2 SDK (Core AI)
 - JDK 25 and Maven 3.9+
@@ -210,7 +223,7 @@ On Apple silicon the `native-macos` profile builds three native artifacts:
 
 The test phase runs `abi_check` and the JUnit suite. Default tests use the CPU-only policy. The Neural Engine test runs only with `-Ddynamisnpu.neural-engine=true`, which is reserved for the host's accelerator benchmark procedure.
 
-Applications on the class path need `--enable-native-access=ALL-UNNAMED`. The `dynamisnpu.native.library` system property overrides where the bridge library is found.
+Put the JAR on the module path and grant native access to the library's module only, with `--enable-native-access=org.dynamisengine.npu`; see the [Developer Guide](docs/Developer-Guide.md). Class-path use with `ALL-UNNAMED` is untested (see the [platform matrix](docs/release/0.1.0/PLATFORM.md)). The `dynamisnpu.native.library` system property overrides where the bridge library is found.
 
 ## Use
 
@@ -227,7 +240,7 @@ try (NpuModel model = NpuRuntime.load(Path.of("model.aimodel"), ComputePolicy.CP
 
 | Path | Contents |
 |---|---|
-| `native/include/dynamis_npu.h` | The C ABI (version 1) |
+| `native/include/dynamis_npu.h` | The C ABI (version 2) |
 | `native/Sources/DynamisNPUBridge` | Swift implementation of the ABI over Core AI |
 | `native/Sources/NativeCheck` | `npu-native-check`: asset inventory and native comparator |
 | `native/tests/abi_check.c` | ABI and lifecycle check at the header level |
@@ -235,10 +248,15 @@ try (NpuModel model = NpuRuntime.load(Path.of("model.aimodel"), ComputePolicy.CP
 | `src/main/java/org/dynamisengine/npu/probe` | `N0Probe`: writes an evidence receipt for one policy arm |
 | `fixtures/` | The `tiny-mlp-v1` Core AI fixture and its generator |
 | `evidence/n0/` | Step 1 inventory and the receipt from the CPU control arm |
+| `examples/` | Lessons 01–10 and the Maven consumer, on `main` only; also the release qualification's `stateless/` and `placement/` harnesses |
+| `distribution/` | Release packaging, installer and release instructions |
 | `docs/concept/` | Project concept |
 | `docs/architecture/` | Architecture |
 | `docs/roadmap/` | Phased roadmap |
-| `docs/n0/` | N0 feasibility status and the N0.1 prior-art review |
+| `docs/n0/` | N0 feasibility status and the N0.1 prior-art review (historical) |
+| `docs/n1/` to `docs/n4a/` | Phase records: ABI 2 notes, the tensor transport contract, the stateless preview, the N3 acceptance and the evidence contract |
+| `docs/release/0.1.0/` | Release notes, platform matrix, rights inventory and runbook |
+| `docs/Getting-Started.md`, `docs/Developer-Guide.md` | User documentation for 0.1.0 |
 
 ## License
 
