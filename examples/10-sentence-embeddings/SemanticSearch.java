@@ -131,7 +131,9 @@ public final class SemanticSearch {
 
     private static void header(SentenceEncoder encoder, ComputePolicy policy, boolean truncate) {
         System.out.println("Model        " + SentenceEncoder.MODEL + ", revision " + SentenceEncoder.REVISION);
-        System.out.println("Checked      vocab.txt (pinned SHA-256) and every package file against " + SentenceEncoder.MANIFEST);
+        System.out.println("Checked      tokenizer.json (pinned SHA-256) and every package file against " + SentenceEncoder.MANIFEST);
+        System.out.println("Tokenizer    BurrToken " + org.dynamisengine.burrtoken.Tokenizer.libraryVersion().orElse("(unversioned)")
+                + ", pinned definition " + SentenceEncoder.DEFINITION.substring(0, SentenceEncoder.DEFINITION.indexOf(':') + 9) + "…");
         System.out.println("Package      " + SentenceEncoder.PACKAGE + ", content SHA-256 " + encoder.artifact().sha256());
         System.out.println("Embedding    " + SentenceEncoder.DIMENSION + " dimensions; mean pooling and L2 normalization in Java");
         System.out.println("Limit        " + SentenceEncoder.LENGTH + " tokens per text, including [CLS] and [SEP] (longer text is "

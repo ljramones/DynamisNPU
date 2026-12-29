@@ -133,7 +133,7 @@ See the table at the end of [Getting Started](Getting-Started.md#if-something-go
 ## Not covered by 0.1.0
 
 - Stateful models.
-- Pretrained models, conversion to `.aimodel` and embeddings as library features. [Lesson 10](../examples/10-sentence-embeddings/README.md) is one worked example outside the library: a one-time Python 3.11 conversion of all-MiniLM-L6-v2, then plain Java at run time, with a fixed limit of 128 tokens per text.
+- Pretrained models, conversion to `.aimodel` and embeddings as library features. [Lesson 10](../examples/10-sentence-embeddings/README.md) is one worked example outside the library: a one-time Python 3.11 conversion of all-MiniLM-L6-v2, then plain Java at run time, with the publisher's tokenizer read by its own dependency BurrToken 2.2.0 and a fixed limit of 128 tokens per text.
 - Device attribution.
 - Hardened or notarized app bundles.
 - Maven Central distribution.

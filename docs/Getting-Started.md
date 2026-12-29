@@ -49,7 +49,7 @@ tar -xzf dynamis-npu-main.tar.gz --strip-components=1 DynamisNPU-main/examples
 `main` can change after this guide was written. To get exactly the example sources that were qualified with it, use this commit instead of `main` (the library and test model stay pinned to `v0.1.0` either way):
 
 ```sh
-rev=9826d988f26cd2a4c832985846b8e2f0ddef9046
+rev=bea7cc59ff7fd4245ed8baa83f5c670d82b47cf4
 curl -fsSLo dynamis-npu-examples.tar.gz "https://github.com/ljramones/DynamisNPU/archive/$rev.tar.gz"
 tar -xzf dynamis-npu-examples.tar.gz --strip-components=1 "DynamisNPU-$rev/examples"
 ```
@@ -111,7 +111,7 @@ The last line must be `PASS`. The scores differ from the float64 reference by fa
 ## Next steps
 
 - Work through the lessons in order: [examples/README.md](../examples/README.md).
-- For a real pretrained model, [lesson 10](../examples/10-sentence-embeddings/README.md) ranks text by meaning with sentence embeddings. It needs a one-time model preparation step with Python 3.11 (the Java program itself needs no Python), and accepts at most 128 tokens per text.
+- For a real pretrained model, [lesson 10](../examples/10-sentence-embeddings/README.md) ranks text by meaning with sentence embeddings. It needs a one-time model preparation step with Python 3.11 (the Java program itself needs no Python) and its own tokenizer JAR, BurrToken 2.2.0, and accepts at most 128 tokens per text.
 - To use Maven instead, see [examples/maven-consumer](../examples/maven-consumer/README.md).
 - The concepts, rules and limits are in the [Developer Guide](Developer-Guide.md).
 
