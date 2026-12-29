@@ -1,0 +1,18 @@
+# Bundled example corpus: one passage per line, "<id><TAB><text>", UTF-8. Lines starting with # are comments.
+# Original text written for this example; it contains no personal or sensitive information.
+p01	Simmer the tomatoes with garlic and olive oil for twenty minutes before adding fresh basil.
+p02	Bread dough should rest in a warm place until it has roughly doubled in size.
+p03	Jupiter's Great Red Spot is a storm larger than Earth that has lasted for centuries.
+p04	On a clear night away from city lights, the Milky Way looks like a pale band across the sky.
+p05	A hash map stores values under keys so that lookups take roughly constant time.
+p06	Close every file you open, or the program may run out of file handles under load.
+p07	Tomato plants need at least six hours of direct sunlight and regular deep watering.
+p08	Mulch keeps the soil moist and suppresses weeds around young shrubs.
+p09	A short walk after meals can help keep blood sugar steady.
+p10	Adults generally need seven to nine hours of sleep each night.
+p11	The night train leaves the station at 22:40 and arrives at the coast by morning.
+p12	Cyclists should signal with an outstretched arm before turning at an intersection.
+p13	Paying off a credit card balance in full each month avoids interest charges.
+p14	The violinist tuned the instrument by ear before the concert began.
+p15	Heavy rain is expected this afternoon, so take an umbrella if you go out.
+p16	Cats often sleep for more than twelve hours a day, mostly in short naps.
